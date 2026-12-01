@@ -305,6 +305,8 @@ def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192,
                 try:
                     return _parse_json(text) if schema else text
                 except ValueError:
+                    _log(kind, model, time.time() - t0, False,
+                         f"JSON no válido (fin: {cands[0].get('finishReason')}, {len(text)} car.): {text[:80]!r}")
                     if attempt == 0 and schema:
                         body["generationConfig"]["maxOutputTokens"] = min(int(max_tokens * 3), 24000)
                         _NO_THINK_ONCE.add(model)

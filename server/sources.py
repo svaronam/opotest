@@ -520,30 +520,33 @@ IA_SCHEMA = {
         "referencia": {"type": "STRING"},
         "truco": {"type": "STRING"},
         "esquema": {"type": "OBJECT", "properties": {
-            "tipo": {"type": "STRING", "enum": ["ninguno", "flujo", "secuencia", "er", "jerarquia", "mapa", "linea_tiempo", "tabla"]},
+            "tipo": {"type": "STRING", "enum": ["ninguno", "grafo", "tabla"]},
             "titulo": {"type": "STRING"},
-            "mermaid": {"type": "STRING"},
-            "tabla": {"type": "OBJECT", "properties": {
-                "columnas": {"type": "ARRAY", "items": {"type": "STRING"}},
-                "filas": {"type": "ARRAY", "items": {"type": "ARRAY", "items": {"type": "STRING"}}}}},
+            "direccion": {"type": "STRING", "enum": ["TD", "LR"]},
+            "nodos": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "id": {"type": "STRING"}, "texto": {"type": "STRING"},
+                "marca": {"type": "STRING", "enum": ["normal", "ok", "ko"]},
+                "forma": {"type": "STRING", "enum": ["caja", "rombo", "redondo"]}}, "required": ["id", "texto"]}},
+            "aristas": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "de": {"type": "STRING"}, "a": {"type": "STRING"}, "texto": {"type": "STRING"}}, "required": ["de", "a"]}},
+            "columnas": {"type": "ARRAY", "items": {"type": "STRING"}},
+            "filas": {"type": "ARRAY", "items": {"type": "STRING"}},
         }, "required": ["tipo"]},
     },
     "required": ["respuesta_ia", "coincide", "explicacion", "esquema"],
 }
 
 ESQUEMA_RULES = """En "esquema" añade un apoyo visual que ayude a entender Y memorizar el tema, no solo esta pregunta:
-- "flujo" (procesos, fases, decisiones, clasificaciones), "secuencia" (mensajes entre actores o sistemas), "er" (entidades y
-  relaciones), "jerarquia" (órganos, capas, tipos), "mapa" (concepto central y sus partes), "linea_tiempo" (plazos, versiones):
-  escribe en "mermaid" un diagrama Mermaid VÁLIDO de 5 a 14 nodos. Usa preferentemente flowchart TD o LR; también
-  sequenceDiagram, erDiagram, mindmap o timeline si encajan mejor.
-- Escribe en español correcto CON tildes y eñes. Textos cortos (máx. 7 palabras por nodo), SIEMPRE entre comillas dobles en
-  flowchart, p. ej. A["Recurso de alzada"] --> B{"¿Agota la vía?"}.
-- Pon UN nodo por cada opción de la pregunta con su rasgo clave (p. ej. "GIF: 256 colores, animación") y, si aporta, 1-3
-  ejemplos más que suelan caer en examen (p. ej. "SVG", "EPS"). No escribas "correcta" ni "incorrecta" en los textos.
-- En flowchart, marca el nodo de la respuesta correcta añadiendo :::ok al final del nodo (A["WMF: vectorial"]:::ok) y los de
-  las opciones falsas con :::ko. No escribas classDef, style ni colores: la app los pone.
-- "tabla": para comparar opciones (p. ej. RAID 5 vs RAID 6, alzada vs reposición): rellena "tabla" con columnas y filas cortas.
-- "ninguno" solo si un esquema de verdad no aporta nada (por ejemplo, una definición de una línea)."""
+- "grafo" (lo normal): un diagrama de 5 a 14 nodos para clasificaciones, procesos, fases, jerarquías, capas, órganos o
+  relaciones. "nodos": id corto (n1, n2…), "texto" de máx. 7 palabras, "forma" (caja; rombo para decisiones; redondo para
+  inicio/fin) y "marca": "ok" para el nodo de la respuesta correcta, "ko" para los de las opciones falsas, "normal" el resto.
+  "aristas": de → a, con "texto" corto opcional (p. ej. "Sí", "No", "plazo 1 mes"). "direccion": TD (de arriba abajo) o LR.
+  Pon UN nodo por cada opción de la pregunta con su rasgo clave (p. ej. "GIF: 256 colores, animación") y, si aporta,
+  1-3 ejemplos más que suelan caer en examen. No escribas "correcta" ni "incorrecta" en los textos.
+- "tabla": para comparar opciones (p. ej. RAID 5 vs RAID 6, alzada vs reposición): "columnas" y "filas", cada fila es un
+  texto con las celdas separadas por " | " (p. ej. "Plazo | 1 mes | 1 mes").
+- "ninguno" solo si un esquema de verdad no aporta nada (por ejemplo, una definición de una línea).
+Escribe en español correcto CON tildes y eñes."""
 
 
 def esquema_for_question(qrow, background=False):

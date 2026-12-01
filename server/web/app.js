@@ -472,15 +472,36 @@ function loadMermaid() {
   return mermaidP;
 }
 const isDark = () => { const t = LS.get("theme", "auto"); return t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); };
+function grafoToMermaid(e) {
+  const q = (t) => '"' + String(t || "").replace(/"/g, "#quot;").replace(/[\r\n]+/g, " ").slice(0, 90) + '"';
+  const id = (x) => "n_" + String(x || "").replace(/[^A-Za-z0-9_]/g, "_");
+  const nodes = (e.nodos || []).slice(0, 24);
+  if (nodes.length < 2) return "";
+  const known = new Set(nodes.map((n) => id(n.id)));
+  const lines = [`flowchart ${e.direccion === "LR" ? "LR" : "TD"}`];
+  for (const n of nodes) {
+    const t = q(n.texto);
+    const shape = n.forma === "rombo" ? `{${t}}` : n.forma === "redondo" ? `(${t})` : `[${t}]`;
+    lines.push(`  ${id(n.id)}${shape}${n.marca === "ok" ? ":::ok" : n.marca === "ko" ? ":::ko" : ""}`);
+  }
+  for (const a of (e.aristas || []).slice(0, 40)) {
+    if (!known.has(id(a.de)) || !known.has(id(a.a))) continue;
+    lines.push(`  ${id(a.de)} -->${a.texto ? "|" + q(a.texto) + "|" : ""} ${id(a.a)}`);
+  }
+  return lines.join("\n");
+}
 function esquemaHtml(e) {
   if (!e || e.tipo === "ninguno") return "";
   const cap = e.titulo ? `<figcaption>${esc(e.titulo)}</figcaption>` : "";
-  if (e.tipo === "tabla" && e.tabla && (e.tabla.filas || []).length) {
-    const cols = e.tabla.columnas || [];
-    return `<figure class="diagram">${cap}<div class="tblwrap"><table class="tbl cmp">${cols.length ? `<thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>` : ""}<tbody>${e.tabla.filas.map((f) => `<tr>${f.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></figure>`;
+  const tabla = e.tabla || (e.filas ? { columnas: e.columnas, filas: e.filas } : null);
+  if (e.tipo === "tabla" && tabla && (tabla.filas || []).length) {
+    const cols = tabla.columnas || [];
+    const rows = tabla.filas.map((f) => (Array.isArray(f) ? f : String(f).split("|").map((c) => c.trim())));
+    return `<figure class="diagram">${cap}<div class="tblwrap"><table class="tbl cmp">${cols.length ? `<thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>` : ""}<tbody>${rows.map((f) => `<tr>${f.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></figure>`;
   }
-  if (!e.mermaid) return "";
-  return `<figure class="diagram">${cap}<div class="mm" data-code="${esc(e.mermaid)}"><span class="spinner"></span></div><p class="tiny mmhint">${/:::(ok|ko)/.test(e.mermaid) ? `<span class="lg ok"></span>correcta <span class="lg ko"></span>opciones falsas · ` : ""}toca para ampliar</p></figure>`;
+  const code = e.tipo === "grafo" ? grafoToMermaid(e) : e.mermaid;
+  if (!code) return "";
+  return `<figure class="diagram">${cap}<div class="mm" data-code="${esc(code)}"><span class="spinner"></span></div><p class="tiny mmhint">${/:::(ok|ko)/.test(code) ? `<span class="lg ok"></span>correcta <span class="lg ko"></span>opciones falsas · ` : ""}toca para ampliar</p></figure>`;
 }
 function mmPrepare(code) {
   // colores de la app para la respuesta correcta (:::ok) y las falsas (:::ko)
