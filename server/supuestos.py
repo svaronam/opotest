@@ -349,6 +349,7 @@ CORRECT_SCHEMA = {
             "falta": {"type": "ARRAY", "items": {"type": "STRING"}},
             "errores": {"type": "ARRAY", "items": {"type": "STRING"}},
             "solucion_modelo": {"type": "STRING"},
+            "diagrama": {"type": "STRING"},
             "refs": {"type": "ARRAY", "items": {"type": "STRING"}}},
             "required": ["n", "nota", "valoracion", "falta", "solucion_modelo"]}},
         "consejos": {"type": "ARRAY", "items": {"type": "STRING"}},
@@ -421,6 +422,10 @@ Devuelve:
 - "por_pregunta": para cada pregunta, nota de 0 a 10, valoración breve, lo que está bien, lo que falta, errores técnicos,
   y "solucion_modelo": una respuesta modelo completa pero que se pueda escribir en el tiempo del examen (listas, tablas en texto,
   diagramas descritos: actores y casos de uso, entidades/atributos/relaciones con cardinalidad, mensajes numerados…).
+- "diagrama": cuando la pregunta pida o se beneficie de un diagrama (casos de uso, E-R, secuencia, arquitectura, Gantt,
+  topología de red, CPD…), el diagrama de la respuesta modelo en Mermaid VÁLIDO: erDiagram para E-R; sequenceDiagram para
+  secuencia; flowchart LR con los actores como nodos ["Actor: Ciudadano"] y los casos de uso como nodos redondeados ("Presentar solicitud"); flowchart TD para arquitectura o red;
+  gantt para planificación. Textos entre comillas dobles, sin estilos. Déjalo vacío si no aplica.
 - "consejos": 3-5 consejos de examen concretos para este opositor.
 - "conceptos": 3-8 huecos de conocimiento detectados, como fichas para memorizar (concepto en 2-8 palabras, ficha en 1-2 frases con el dato exacto).
 - "resumen": 2-4 frases con la valoración global."""

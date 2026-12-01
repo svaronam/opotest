@@ -269,6 +269,12 @@ def law_fetch(req, body):
     return {"articles": leyes.fetch(req.path_params["lid"])}
 
 
+def q_esquema(req, body):
+    if not db.load_config().get("gemini_api_key"):
+        raise ValueError("Configura primero la API key de Gemini")
+    return sources.add_esquema(int(req.path_params["qid"]))
+
+
 def fichas_generate(req, body):
     if not db.load_config().get("gemini_api_key"):
         raise ValueError("Configura primero la API key de Gemini")
@@ -525,6 +531,7 @@ routes = [
     R("/api/mapa", mapa),
     R("/api/widget", widget_data),
     R("/api/fichas", fichas_list),
+    R("/api/questions/{qid:int}/esquema", q_esquema, ["POST"]),
     R("/api/sp", sp_overview),
     R("/api/sp/extract", sp_extract, ["POST"]),
     R("/api/sp/generate", sp_generate, ["POST"]),

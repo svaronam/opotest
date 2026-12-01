@@ -72,6 +72,12 @@ for f in pdf.min.mjs pdf.worker.min.mjs; do
   fi
 done
 
+echo "-> Esquemas (mermaid.js) en local"
+if [ ! -s "$APP/server/web/vendor/mermaid.min.js" ]; then
+  curl -fsSL "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js" -o "$APP/server/web/vendor/mermaid.min.js" \
+    || echo "   (no se pudo descargar mermaid; se usará el CDN)"
+fi
+
 echo "-> Cargando preguntas y catálogo de temas"
 cd "$APP/server"
 OPOTEST_DATA="$APP/server/var" OPOTEST_TEMARIO="$APP/temario" "$APP/venv/bin/python" importer.py

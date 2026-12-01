@@ -462,6 +462,45 @@ function markPage(text, hlInfo) {
   if (a < 0) return { html: terms(esc(text)), found: false };
   return { html: esc(text.slice(0, a)) + `<mark class="jump" tabindex="-1">${terms(esc(text.slice(a, b)))}</mark>` + esc(text.slice(b)), found: true };
 }
+/* ---- esquemas visuales (Mermaid en local, con el CDN de reserva) */
+let mermaidP = null, mmN = 0;
+function loadMermaid() {
+  if (!mermaidP) mermaidP = new Promise((res, rej) => {
+    const add = (src, fail) => { const t = document.createElement("script"); t.src = src; t.onload = () => window.mermaid ? res(window.mermaid) : fail(); t.onerror = fail; document.head.appendChild(t); };
+    add("/static/vendor/mermaid.min.js", () => add("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js", () => { mermaidP = null; rej(new Error("No se pudo cargar el dibujante de esquemas")); }));
+  });
+  return mermaidP;
+}
+const isDark = () => { const t = LS.get("theme", "auto"); return t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); };
+function esquemaHtml(e) {
+  if (!e || e.tipo === "ninguno") return "";
+  const cap = e.titulo ? `<figcaption>${esc(e.titulo)}</figcaption>` : "";
+  if (e.tipo === "tabla" && e.tabla && (e.tabla.filas || []).length) {
+    const cols = e.tabla.columnas || [];
+    return `<figure class="diagram">${cap}<div class="tblwrap"><table class="tbl cmp">${cols.length ? `<thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>` : ""}<tbody>${e.tabla.filas.map((f) => `<tr>${f.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></figure>`;
+  }
+  if (!e.mermaid) return "";
+  return `<figure class="diagram">${cap}<div class="mm" data-code="${esc(e.mermaid)}"><span class="spinner"></span></div><p class="tiny mmhint">Toca el esquema para verlo en grande</p></figure>`;
+}
+async function drawDiagrams(root) {
+  const nodes = [...root.querySelectorAll(".mm[data-code]")];
+  if (!nodes.length) return;
+  let m;
+  try { m = await loadMermaid(); } catch (e) { nodes.forEach((n) => n.closest("figure").remove()); return; }
+  m.initialize({ startOnLoad: false, securityLevel: "strict", theme: isDark() ? "dark" : "neutral", fontFamily: "inherit", flowchart: { htmlLabels: false } });
+  for (const n of nodes) {
+    const code = n.dataset.code; n.removeAttribute("data-code");
+    try {
+      const { svg } = await m.render("mm" + (++mmN), code);
+      n.innerHTML = svg;
+      n.onclick = () => modal(`<div class="mmbig">${svg}</div>`, () => {});
+    } catch (e) {
+      document.getElementById("dmm" + mmN)?.remove();
+      n.closest("figure").remove();                     // si la IA escribió mal el diagrama, no se enseña
+    }
+  }
+}
+
 async function loadSource(it, which, el, refresh = false) {
   const markReady = () => { it.ready = Object.assign({}, it.ready, { [which]: true }); };
   el.innerHTML = `<div class="sheet"><span class="spinner"></span> ${which === "ia" ? "Preguntando a la IA…" : which === "internet" ? "Buscando en Internet…" : "Buscando en el temario…"}</div>`;
@@ -489,8 +528,17 @@ async function loadSource(it, which, el, refresh = false) {
         ${(r.por_que_no || []).length ? `<ul class="small" style="padding-left:18px;margin:0 0 8px">${r.por_que_no.map((p) => `<li><b>${esc(p.letra.toUpperCase())}</b>: ${esc(p.motivo)}</li>`).join("")}</ul>` : ""}
         ${r.referencia ? `<p class="small muted">Referencia: ${esc(r.referencia)}</p>` : ""}
         ${r.truco ? `<p class="small"><b>Truco:</b> ${esc(r.truco)}</p>` : ""}
+        ${esquemaHtml(r.esquema)}
+        ${!r.esquema ? `<p class="small"><button class="btn quiet small" id="addesq">${ICON.ai} Añadir esquema</button></p>` : ""}
         <p class="tiny">La IA puede equivocarse; contrástalo con el temario. ${r.cached ? `<a href="javascript:void 0" id="rf">Volver a preguntar</a>` : ""}</p></div>`;
       const rf = el.querySelector("#rf"); rf && (rf.onclick = () => loadSource(it, which, el, true));
+      drawDiagrams(el);
+      const ae = el.querySelector("#addesq");
+      ae && (ae.onclick = async () => {
+        ae.disabled = true; ae.innerHTML = `<span class="spinner"></span> Dibujando…`;
+        try { await api(`/questions/${it.id}/esquema`, { body: {}, timeout: 60000 }); loadSource(it, which, el); }
+        catch (e) { toast(e.message); ae.disabled = false; ae.innerHTML = `${ICON.ai} Añadir esquema`; }
+      });
     }
   } catch (e) { el.innerHTML = `<div class="sheet err small">${esc(e.message)}</div>`; }
 }
@@ -1052,13 +1100,14 @@ function spResult(a) {
         ${(x.falta || []).length ? `<p class="tiny" style="margin-top:6px">Te faltó</p><ul class="small kol">${x.falta.map((y) => `<li>${esc(y)}</li>`).join("")}</ul>` : ""}
         ${(x.errores || []).length ? `<p class="tiny" style="margin-top:6px">Errores</p><ul class="small kol">${x.errores.map((y) => `<li>${esc(y)}</li>`).join("")}</ul>` : ""}
         <details style="margin-top:8px"><summary class="small"><b>Tu respuesta</b></summary><div class="small" style="white-space:pre-wrap;margin-top:6px">${esc(a.answers[i + 1] || "(en blanco)")}</div>${imgs.length ? `<div class="thumbs">${imgs.map((nm) => `<a class="th" href="${imgUrl(nm)}" target="_blank"><img src="${imgUrl(nm)}" alt=""></a>`).join("")}</div>` : ""}</details>
-        ${x.solucion_modelo ? `<details style="margin-top:8px"><summary class="small"><b>Respuesta modelo</b></summary><div class="small note expl" style="white-space:pre-wrap;margin-top:6px">${esc(x.solucion_modelo)}</div></details>` : ""}
+        ${x.solucion_modelo ? `<details style="margin-top:8px" class="modelo"><summary class="small"><b>Respuesta modelo</b></summary><div class="small note expl" style="white-space:pre-wrap;margin-top:6px">${esc(x.solucion_modelo)}</div>${x.diagrama ? esquemaHtml({ tipo: "flujo", titulo: "Diagrama de la respuesta modelo", mermaid: x.diagrama }) : ""}</details>` : ""}
         ${(x.refs || []).length ? `<p class="tiny" style="margin-top:8px">En tus apuntes: ${x.refs.map((rf) => `<a href="${jumpHref(rf.doc_id, rf.page, rf.snip)}">${esc(rf.title.slice(0, 50))} · pág. ${rf.page}</a>`).join(" · ")}</p>` : ""}
       </details>`; }).join("")}</section>
     ${c.solutions && c.solutions.length ? `<section class="sheet"><h3>Solución de la academia</h3>${c.solutions.map((s) => `<a class="list-item small" href="#/tema/${s.id}">${esc(s.title || s.id)}</a>`).join("")}</section>` : ""}
     <section class="sheet"><details><summary><b>Enunciado</b></summary><div class="small" style="white-space:pre-wrap;margin-top:8px">${esc(c.enunciado)}</div></details></section>
     <section class="row wrap"><a class="btn grow" href="#/supuesto">Otro supuesto</a><a class="btn ghost grow" href="#/fichas">Repasar fichas</a></section>
   </main>`;
+  $app.querySelectorAll("details.modelo").forEach((d) => d.addEventListener("toggle", () => d.open && drawDiagrams(d)));
 }
 
 /* ------------------------------------------------------------------ leyes por artículos */

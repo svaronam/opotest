@@ -519,9 +519,59 @@ IA_SCHEMA = {
             "letra": {"type": "STRING"}, "motivo": {"type": "STRING"}}, "required": ["letra", "motivo"]}},
         "referencia": {"type": "STRING"},
         "truco": {"type": "STRING"},
+        "esquema": {"type": "OBJECT", "properties": {
+            "tipo": {"type": "STRING", "enum": ["ninguno", "flujo", "secuencia", "er", "jerarquia", "mapa", "linea_tiempo", "tabla"]},
+            "titulo": {"type": "STRING"},
+            "mermaid": {"type": "STRING"},
+            "tabla": {"type": "OBJECT", "properties": {
+                "columnas": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "filas": {"type": "ARRAY", "items": {"type": "ARRAY", "items": {"type": "STRING"}}}}},
+        }, "required": ["tipo"]},
     },
-    "required": ["respuesta_ia", "coincide", "explicacion"],
+    "required": ["respuesta_ia", "coincide", "explicacion", "esquema"],
 }
+
+ESQUEMA_RULES = """En "esquema" añade un apoyo visual que ayude a entender o memorizar la respuesta:
+- "flujo" (procesos, fases, decisiones), "secuencia" (mensajes entre actores o sistemas), "er" (entidades y relaciones),
+  "jerarquia" (órganos, capas, clasificaciones), "mapa" (concepto central y sus partes), "linea_tiempo" (plazos, versiones, fechas):
+  escribe en "mermaid" un diagrama Mermaid VÁLIDO de 4 a 12 elementos. Usa flowchart TD/LR, sequenceDiagram, erDiagram,
+  mindmap o timeline. Textos cortos (máx. 6 palabras por nodo) y SIEMPRE entre comillas dobles en los nodos de flowchart,
+  p. ej. A["Solicitud"] --> B{"¿Completa?"}. Sin estilos, sin colores, sin emojis, sin comentarios.
+- "tabla": para comparar opciones (p. ej. RAID 5 vs RAID 6, recurso de alzada vs reposición): rellena "tabla" con columnas y filas cortas.
+- "ninguno" solo si un esquema de verdad no aporta nada (por ejemplo, una definición de una línea).
+Resalta en el esquema el dato que responde a la pregunta."""
+
+
+def esquema_for_question(qrow, background=False):
+    """Solo el esquema (para explicaciones ya guardadas antes de que existiera)."""
+    corr = effective_correct(qrow)
+    opts = "\n".join(f"{k}) {qrow.get(k)}" for k in "abcd" if qrow.get(k))
+    prompt = f"""Eres preparador de oposiciones TIC de la Administración española. Crea un esquema visual para explicar
+esta pregunta tipo test cuya respuesta correcta es la {corr}.
+
+Pregunta: {qrow['text']}
+{opts}
+
+{ESQUEMA_RULES}"""
+    schema = {"type": "OBJECT", "properties": {"esquema": IA_SCHEMA["properties"]["esquema"]}, "required": ["esquema"]}
+    res = gemini.generate(prompt, schema=schema, temperature=0.3, thinking="low", max_tokens=1500,
+                          budget=120 if background else 60, call_timeout=45, kind="esquema", background=background)
+    return res.get("esquema") or {"tipo": "ninguno"}
+
+
+def add_esquema(qid):
+    qrow = db.q1("SELECT * FROM questions WHERE id=?", (qid,))
+    if not qrow:
+        raise KeyError("pregunta no encontrada")
+    c = db.scalar("SELECT content FROM sources_cache WHERE question_id=? AND source='ia'", (qid,))
+    out = json.loads(c) if c else None
+    if not out:
+        return get_source(qid, "ia")
+    out["esquema"] = esquema_for_question(qrow)
+    db.run("INSERT OR REPLACE INTO sources_cache(question_id,source,content) VALUES(?,?,?)",
+           (qid, "ia", json.dumps(out, ensure_ascii=False)))
+    out["cached"] = True
+    return out
 
 
 def ia_for_question(qrow, chosen=None, background=False):
@@ -547,8 +597,10 @@ Fragmentos del temario que pueden ayudar:
 Indica qué opción crees correcta tú (respuesta_ia) y si coincide con la del banco. En "explicacion" (máx. 120 palabras)
 razona la respuesta con la norma, artículo o concepto exacto. En "por_que_no" explica brevemente por qué fallan las otras.
 En "referencia" cita la norma o fuente (p. ej. "Art. 53 Ley 39/2015"). En "truco" da una regla mnemotécnica corta si existe.
-Si el banco parece estar equivocado o la normativa ha cambiado, dilo claramente."""
-    res = gemini.generate(prompt, schema=IA_SCHEMA, temperature=0.2, thinking="low", max_tokens=1500,
+Si el banco parece estar equivocado o la normativa ha cambiado, dilo claramente.
+
+{ESQUEMA_RULES}"""
+    res = gemini.generate(prompt, schema=IA_SCHEMA, temperature=0.2, thinking="low", max_tokens=3000,
                           budget=200 if background else 70, call_timeout=45,
                           kind="precarga" if background else "explicación", background=background)
     res["respuesta_banco"] = corr

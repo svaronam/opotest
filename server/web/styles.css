@@ -358,3 +358,16 @@ ul.okl, ul.kol { margin: 2px 0 0 18px; }
 button.list-item { display: block; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: inherit; font: inherit; cursor: pointer; padding: 10px 0; }
 .lawrow { display: flex; align-items: center; gap: 10px; }
 details.art { margin-bottom: 8px; } details.art summary { cursor: pointer; }
+
+/* ---- esquemas de la IA */
+figure.diagram { margin: 12px 0 8px; padding: 12px; border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--paper); }
+figure.diagram figcaption { font-size: .82rem; font-weight: 700; color: var(--ink-2); margin-bottom: 8px; }
+.mm { overflow-x: auto; text-align: center; cursor: zoom-in; min-height: 40px; }
+.mm svg { max-width: 100%; height: auto; }
+.mmhint { text-align: center; margin-top: 4px; }
+.mmbig { overflow: auto; max-height: 78vh; }
+.mmbig svg { min-width: 100%; height: auto; max-width: none !important; }
+.tblwrap { overflow-x: auto; }
+.tbl.cmp th { font-size: .8rem; color: var(--ink-2); }
+.tbl.cmp td { font-size: .86rem; vertical-align: top; }
+.tbl.cmp td:first-child { font-weight: 700; }
