@@ -101,8 +101,9 @@ def usage_today():
 def quota_ok_for_background():
     """¿Conviene gastar cuota en algo no pedido (precarga)? No si el modelo principal está bloqueado o hubo 429 hace poco."""
     cfg = db.load_config()
-    main = cfg.get("gemini_model")
-    if main in blocked_models():
+    pool = _background_models(cfg)
+    blocked = blocked_models()
+    if all(m in blocked for m in pool):
         return False
     recent = [c for c in CALLS[-6:] if "429" in (c.get("note") or "") and time.time() - c.get("ts", 0) < 600]
     if recent:
@@ -182,6 +183,18 @@ def list_models(key, timeout=15):
     return out
 
 
+def _all_models(cfg):
+    return [m for m in [cfg.get("gemini_model") or "gemini-3.8-flash"] + list(cfg.get("gemini_fallback_models") or []) if m]
+
+
+def _background_models(cfg):
+    """Lo que se hace solo (precarga, fichas, leyes, catálogo…) va al modelo «lite»: los «flash» buenos tienen
+    muy poca cuota gratuita al día y se reservan para lo que pides tú."""
+    allm = _all_models(cfg)
+    lite = [m for m in allm if "lite" in m]
+    return lite or allm
+
+
 def _ver(name):
     m = re.search(r"gemini-(\d+(?:\.\d+)?)", name)
     return float(m.group(1)) if m else 0
@@ -199,6 +212,7 @@ def pick_models(available):
     return (ordered[0] if ordered else None), ordered[1:3]
 
 
+_NO_THINK_ONCE = set()      # reintento tras respuesta cortada: sin apenas razonamiento
 _NO_THINKING_CFG = set()     # modelos que rechazan thinkingConfig: se recuerda para no repetir el error
 
 
@@ -246,7 +260,9 @@ def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192,
     body = {"contents": [{"role": "user", "parts": parts}], "generationConfig": gen_cfg}
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
-    models = list(models or []) or ([cfg.get("gemini_model") or "gemini-3.8-flash"] + list(cfg.get("gemini_fallback_models") or []))
+    if not models:
+        models = _background_models(cfg) if background else _all_models(cfg)
+    models = list(models)
     timeout = call_timeout or (25 if quick else 90)
     limit = budget or (40 if quick else 300)
     started = time.time()
@@ -260,7 +276,10 @@ def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192,
             left = limit - (time.time() - started)
             if left < 8:
                 break
-            tcfg = _thinking_cfg(model, thinking)
+            tcfg = None if model in _NO_THINK_ONCE else _thinking_cfg(model, thinking)
+            if model in _NO_THINK_ONCE and re.search(r"gemini-3", model):
+                tcfg = {"thinkingLevel": "minimal"} if model not in _NO_THINKING_CFG else None
+            _NO_THINK_ONCE.discard(model)
             if tcfg:
                 body["generationConfig"]["thinkingConfig"] = tcfg
             else:
@@ -277,7 +296,21 @@ def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192,
                     raise GeminiError(f"{model}: respuesta vacía ({reason})")
                 parts = cands[0].get("content", {}).get("parts", [])
                 text = "".join(p.get("text", "") for p in parts).strip()
-                return _parse_json(text) if schema else text
+                if cands[0].get("finishReason") == "MAX_TOKENS" and attempt == 0:
+                    # se quedó sin espacio (a menudo por el razonamiento): se repite con más margen y sin pensar
+                    body["generationConfig"]["maxOutputTokens"] = min(int(max_tokens * 3), 24000)
+                    _NO_THINK_ONCE.add(model)
+                    _log(kind, model, time.time() - t0, False, "respuesta cortada, se repite con más espacio")
+                    continue
+                try:
+                    return _parse_json(text) if schema else text
+                except ValueError:
+                    if attempt == 0 and schema:
+                        body["generationConfig"]["maxOutputTokens"] = min(int(max_tokens * 3), 24000)
+                        _NO_THINK_ONCE.add(model)
+                        _log(kind, model, time.time() - t0, False, "JSON incompleto, se repite")
+                        continue
+                    raise
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", "ignore")[:4000]
                 if e.code == 400 and tcfg and "thinking" in detail.lower() and attempt == 0:

@@ -554,7 +554,7 @@ Pregunta: {qrow['text']}
 
 {ESQUEMA_RULES}"""
     schema = {"type": "OBJECT", "properties": {"esquema": IA_SCHEMA["properties"]["esquema"]}, "required": ["esquema"]}
-    res = gemini.generate(prompt, schema=schema, temperature=0.3, thinking="low", max_tokens=1500,
+    res = gemini.generate(prompt, schema=schema, temperature=0.3, thinking="low", max_tokens=3000,
                           budget=120 if background else 60, call_timeout=45, kind="esquema", background=background)
     return res.get("esquema") or {"tipo": "ninguno"}
 
