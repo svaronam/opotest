@@ -371,3 +371,8 @@ figure.diagram figcaption { font-size: .82rem; font-weight: 700; color: var(--in
 .tbl.cmp th { font-size: .8rem; color: var(--ink-2); }
 .tbl.cmp td { font-size: .86rem; vertical-align: top; }
 .tbl.cmp td:first-child { font-weight: 700; }
+.mm svg .node rect, .mm svg .node .label-container, .mmbig svg .node rect { rx: 10px; ry: 10px; }
+.mm svg .edgePath path, .mm svg .flowchart-link { stroke-width: 1.5px; }
+.mmhint .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin: 0 4px 0 8px; }
+.mmhint .lg.ok { background: var(--ok-soft); border: 2px solid var(--ok); }
+.mmhint .lg.ko { background: var(--ko-soft); border: 1.5px solid var(--ko); }

@@ -425,7 +425,7 @@ Devuelve:
 - "diagrama": cuando la pregunta pida o se beneficie de un diagrama (casos de uso, E-R, secuencia, arquitectura, Gantt,
   topología de red, CPD…), el diagrama de la respuesta modelo en Mermaid VÁLIDO: erDiagram para E-R; sequenceDiagram para
   secuencia; flowchart LR con los actores como nodos ["Actor: Ciudadano"] y los casos de uso como nodos redondeados ("Presentar solicitud"); flowchart TD para arquitectura o red;
-  gantt para planificación. Textos entre comillas dobles, sin estilos. Déjalo vacío si no aplica.
+  gantt para planificación. Textos entre comillas dobles, en español con tildes, sin estilos ni colores. Déjalo vacío si no aplica.
 - "consejos": 3-5 consejos de examen concretos para este opositor.
 - "conceptos": 3-8 huecos de conocimiento detectados, como fichas para memorizar (concepto en 2-8 palabras, ficha en 1-2 frases con el dato exacto).
 - "resumen": 2-4 frases con la valoración global."""

@@ -531,15 +531,19 @@ IA_SCHEMA = {
     "required": ["respuesta_ia", "coincide", "explicacion", "esquema"],
 }
 
-ESQUEMA_RULES = """En "esquema" añade un apoyo visual que ayude a entender o memorizar la respuesta:
-- "flujo" (procesos, fases, decisiones), "secuencia" (mensajes entre actores o sistemas), "er" (entidades y relaciones),
-  "jerarquia" (órganos, capas, clasificaciones), "mapa" (concepto central y sus partes), "linea_tiempo" (plazos, versiones, fechas):
-  escribe en "mermaid" un diagrama Mermaid VÁLIDO de 4 a 12 elementos. Usa flowchart TD/LR, sequenceDiagram, erDiagram,
-  mindmap o timeline. Textos cortos (máx. 6 palabras por nodo) y SIEMPRE entre comillas dobles en los nodos de flowchart,
-  p. ej. A["Solicitud"] --> B{"¿Completa?"}. Sin estilos, sin colores, sin emojis, sin comentarios.
-- "tabla": para comparar opciones (p. ej. RAID 5 vs RAID 6, recurso de alzada vs reposición): rellena "tabla" con columnas y filas cortas.
-- "ninguno" solo si un esquema de verdad no aporta nada (por ejemplo, una definición de una línea).
-Resalta en el esquema el dato que responde a la pregunta."""
+ESQUEMA_RULES = """En "esquema" añade un apoyo visual que ayude a entender Y memorizar el tema, no solo esta pregunta:
+- "flujo" (procesos, fases, decisiones, clasificaciones), "secuencia" (mensajes entre actores o sistemas), "er" (entidades y
+  relaciones), "jerarquia" (órganos, capas, tipos), "mapa" (concepto central y sus partes), "linea_tiempo" (plazos, versiones):
+  escribe en "mermaid" un diagrama Mermaid VÁLIDO de 5 a 14 nodos. Usa preferentemente flowchart TD o LR; también
+  sequenceDiagram, erDiagram, mindmap o timeline si encajan mejor.
+- Escribe en español correcto CON tildes y eñes. Textos cortos (máx. 7 palabras por nodo), SIEMPRE entre comillas dobles en
+  flowchart, p. ej. A["Recurso de alzada"] --> B{"¿Agota la vía?"}.
+- Pon UN nodo por cada opción de la pregunta con su rasgo clave (p. ej. "GIF: 256 colores, animación") y, si aporta, 1-3
+  ejemplos más que suelan caer en examen (p. ej. "SVG", "EPS"). No escribas "correcta" ni "incorrecta" en los textos.
+- En flowchart, marca el nodo de la respuesta correcta añadiendo :::ok al final del nodo (A["WMF: vectorial"]:::ok) y los de
+  las opciones falsas con :::ko. No escribas classDef, style ni colores: la app los pone.
+- "tabla": para comparar opciones (p. ej. RAID 5 vs RAID 6, alzada vs reposición): rellena "tabla" con columnas y filas cortas.
+- "ninguno" solo si un esquema de verdad no aporta nada (por ejemplo, una definición de una línea)."""
 
 
 def esquema_for_question(qrow, background=False):

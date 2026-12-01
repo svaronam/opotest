@@ -480,16 +480,38 @@ function esquemaHtml(e) {
     return `<figure class="diagram">${cap}<div class="tblwrap"><table class="tbl cmp">${cols.length ? `<thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>` : ""}<tbody>${e.tabla.filas.map((f) => `<tr>${f.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></figure>`;
   }
   if (!e.mermaid) return "";
-  return `<figure class="diagram">${cap}<div class="mm" data-code="${esc(e.mermaid)}"><span class="spinner"></span></div><p class="tiny mmhint">Toca el esquema para verlo en grande</p></figure>`;
+  return `<figure class="diagram">${cap}<div class="mm" data-code="${esc(e.mermaid)}"><span class="spinner"></span></div><p class="tiny mmhint">${/:::(ok|ko)/.test(e.mermaid) ? `<span class="lg ok"></span>correcta <span class="lg ko"></span>opciones falsas · ` : ""}toca para ampliar</p></figure>`;
+}
+function mmPrepare(code) {
+  // colores de la app para la respuesta correcta (:::ok) y las falsas (:::ko)
+  if (/^\s*(flowchart|graph)\b/.test(code) && /:::(ok|ko)\b/.test(code)) {
+    const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    code = code.replace(/^\s*(classDef|style|linkStyle)\b.*$/gm, "");
+    code += `\nclassDef ok fill:${v("--ok-soft")},stroke:${v("--ok")},stroke-width:2.5px,color:${v("--ink")}`;
+    code += `\nclassDef ko fill:${v("--ko-soft")},stroke:${v("--ko")},stroke-width:1.5px,color:${v("--ink")}`;
+  }
+  return code.replace(/\s*[-–(]\s*(correcta|incorrecta)\s*\)?(?=["\]])/gi, "");
+}
+function mmTheme() {
+  const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const font = getComputedStyle(document.body).fontFamily;
+  return { startOnLoad: false, securityLevel: "strict", theme: "base", fontFamily: font,
+    flowchart: { htmlLabels: false, curve: "basis", padding: 12, nodeSpacing: 28, rankSpacing: 42 },
+    themeVariables: { darkMode: isDark(), background: v("--paper"), fontFamily: font, fontSize: "14px",
+      primaryColor: v("--sheet"), primaryTextColor: v("--ink"), primaryBorderColor: v("--line"),
+      secondaryColor: v("--sheet"), tertiaryColor: v("--paper"), lineColor: v("--ink-3"), textColor: v("--ink"),
+      mainBkg: v("--sheet"), nodeBorder: v("--ink-3"), clusterBkg: v("--paper"), edgeLabelBackground: v("--paper"),
+      actorBkg: v("--sheet"), actorBorder: v("--ink-3"), actorTextColor: v("--ink"), signalColor: v("--ink-2"), signalTextColor: v("--ink"),
+      noteBkgColor: v("--guide-soft"), noteTextColor: v("--ink"), noteBorderColor: v("--guide") } };
 }
 async function drawDiagrams(root) {
   const nodes = [...root.querySelectorAll(".mm[data-code]")];
   if (!nodes.length) return;
   let m;
   try { m = await loadMermaid(); } catch (e) { nodes.forEach((n) => n.closest("figure").remove()); return; }
-  m.initialize({ startOnLoad: false, securityLevel: "strict", theme: isDark() ? "dark" : "neutral", fontFamily: "inherit", flowchart: { htmlLabels: false } });
+  m.initialize(mmTheme());
   for (const n of nodes) {
-    const code = n.dataset.code; n.removeAttribute("data-code");
+    const code = mmPrepare(n.dataset.code); n.removeAttribute("data-code");
     try {
       const { svg } = await m.render("mm" + (++mmN), code);
       n.innerHTML = svg;
