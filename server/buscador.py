@@ -53,15 +53,25 @@ def _rows(src):
     return rows
 
 
+STOP = set("de del la las el los lo un una unos unas y e o u a al en con por para que se su sus es son".split())
+
+
 def _words(q):
-    return [w for w in re.findall(r"[\w./-]+", fold(q)) if len(w) >= 2 or w.isdigit()][:8]
+    ws = [w for w in re.findall(r"[\w./-]+", fold(q)) if len(w) >= 2 or w.isdigit()]
+    keep = [w for w in ws if w not in STOP]
+    return (keep or ws)[:8]
+
+
+def _rx(w):
+    """Las palabras cortas (siglas como «ens», «ley») solo cuentan como palabra entera."""
+    return re.compile(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])") if len(w) <= 3 else re.compile(re.escape(w))
 
 
 def _snip(text, words, width=170):
     """Trozo alrededor de la primera coincidencia, con [[marcas]] en las palabras buscadas."""
     t = text or ""
     f = fold(t)
-    pos = [f.find(w) for w in words if f.find(w) >= 0]
+    pos = [m.start() for m in (_rx(w).search(f) for w in words) if m]
     start = max(0, min(pos) - 50) if pos else 0
     end = min(len(t), start + width)
     if start:
@@ -70,7 +80,7 @@ def _snip(text, words, width=170):
     seg, fseg = t[start:end], f[start:end]
     marks = []
     for w in sorted(set(words), key=len, reverse=True):
-        for m in re.finditer(re.escape(w), fseg):
+        for m in _rx(w).finditer(fseg):
             if not any(a < m.end() and m.start() < b for a, b in marks):
                 marks.append((m.start(), m.end()))
     out, i = "", 0
@@ -82,33 +92,33 @@ def _snip(text, words, width=170):
 
 
 def _score(parts, words, phrase):
-    s = 0
-    for i, (_, p) in enumerate(parts):
-        fp = fold(p)
-        if phrase and phrase in fp:
-            s += 6 if i == 0 else 3
-        s += sum(2 if i == 0 else 1 for w in words if w in fp)
-    return s
+    """Lo que está en el enunciado (o el título) pesa mucho más que lo que sale en una opción."""
+    head = fold(parts[0][1])
+    s = (12 if phrase and phrase in head else 0) + sum(3 for w in words if _rx(w).search(head))
+    rest = max((sum(1 for w in words if _rx(w).search(fold(p))) + (3 if phrase and phrase in fold(p) else 0)
+                for _, p in parts[1:]), default=0)
+    return s + rest
 
 
 def search(q, only=None, limit=25):
     words = _words(q)
     if not words:
         return {"q": q, "groups": {}, "total": 0}
-    phrase = " ".join(words) if len(words) > 1 else None
+    phrase = fold(" ".join(re.findall(r"[\w./-]+", q))) if len(words) > 1 else None
+    rxs = [_rx(w) for w in words]
     groups = {}
     for src in ("preguntas", "fichas", "definiciones", "leyes"):
         if only and only != src:
             continue
         hits = []
         for r, parts, folded in _rows(src):
-            if all(w in folded for w in words):
+            if all((w in folded) if len(w) > 3 else rx.search(folded) for w, rx in zip(words, rxs)):
                 hits.append((_score(parts, words, phrase), r, parts))
         hits.sort(key=lambda h: -h[0])
         items = []
         for _, r, parts in hits[:limit]:
             if src == "preguntas":
-                best = next((p for f, p in parts if any(w in fold(p) for w in words)), parts[0][1])
+                best = next((p for f, p in parts if any(_rx(w).search(fold(p)) for w in words)), parts[0][1])
                 items.append({"id": r["id"], "title": _snip(r["text"], words, 200), "snip": _snip(best, words) if best != r["text"] else "",
                               "escala": r["escala"], "tema": r["tema"], "ia": r["origin"] == "ia", "law": r["law_id"]})
             elif src == "fichas":
