@@ -257,6 +257,11 @@ def _log(kind, model, secs, ok, note=""):
     CALLS.append({"when": time.strftime("%H:%M:%S"), "ts": time.time(), "kind": kind, "model": model,
                   "secs": round(secs, 1), "ok": ok, "note": note[:200]})
     del CALLS[:-20]
+    if ok:                                         # para los avisos de salud (salud.py)
+        try:
+            db.kv_set("local_last_ok" if str(model).startswith("local:") else "gemini_last_ok", int(time.time()))
+        except Exception:
+            pass
 
 
 def _fmt_until(ts):

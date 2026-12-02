@@ -209,6 +209,8 @@ def init():
     leyes.init()
     import glosario
     glosario.init()
+    import calidad
+    calidad.init()
     import logic
     logic.apply_blocks()
 

@@ -25,6 +25,9 @@ import backup
 import extras
 import updater
 import sesion
+import calidad
+import salud
+import novedades
 import local_ai
 import precarga_local
 import glosario
@@ -97,6 +100,12 @@ def health(req, body):
 
 def home(req, body):
     d = logic.home()
+    nv = novedades.get()
+    d["novedades"] = nv if nv and not nv.get("seen") else None
+    try:
+        d["salud"] = salud.issues()
+    except Exception:
+        d["salud"] = []
     try:
         d["sesion"] = sesion.get()
     except Exception as e:
@@ -330,7 +339,12 @@ def ia_gemini(req, body):
 
 # ---------------------------------------------------------------- copias y actualizaciones
 def backup_status(req, body):
-    return {**backup.status(), "update": updater.cached(), "deployed": updater.deployed()[:7]}
+    prev = None
+    try:
+        prev = updater.previous()
+    except Exception:
+        pass
+    return {**backup.status(), "update": updater.cached(), "deployed": updater.deployed()[:7], "previous": prev}
 
 
 def backup_now(req, body):
@@ -372,6 +386,42 @@ def apk_info(req, body):
         except Exception as e:
             return {**updater.apk_cached(), "error": str(e)}
     return updater.apk_cached()
+
+
+def q_report(req, body):
+    return calidad.report(int(req.path_params["qid"]), body.get("motivo"))
+
+
+def calidad_list(req, body):
+    return calidad.listing()
+
+
+def calidad_undo(req, body):
+    return calidad.undo(int(req.path_params["rid"]))
+
+
+def calidad_dedupe(req, body):
+    return {"removed": calidad.dedupe()}
+
+
+def nota_get(req, body):
+    return sesion.nota(qp(req, "days", 14, int))
+
+
+def nov_get(req, body):
+    return novedades.get()
+
+
+def nov_seen(req, body):
+    return novedades.seen()
+
+
+def salud_get(req, body):
+    return salud.status()
+
+
+def update_rollback(req, body):
+    return updater.rollback()
 
 
 def update_apply(req, body):
@@ -687,6 +737,15 @@ routes = [
     R("/api/update/check", update_check),
     R("/api/update/apply", update_apply, ["POST"]),
     R("/api/apk", apk_info),
+    R("/api/update/rollback", update_rollback, ["POST"]),
+    R("/api/questions/{qid:int}/report", q_report, ["POST"]),
+    R("/api/calidad", calidad_list),
+    R("/api/salud", salud_get),
+    R("/api/nota", nota_get),
+    R("/api/novedades", nov_get),
+    R("/api/novedades/seen", nov_seen, ["POST"]),
+    R("/api/calidad/dedupe", calidad_dedupe, ["POST"]),
+    R("/api/calidad/{rid:int}/undo", calidad_undo, ["POST"]),
     R("/api/ia/estado", ia_estado),
     R("/api/ia/pausa", ia_pausa, ["POST"]),
     R("/api/ia/activa", ia_activa),

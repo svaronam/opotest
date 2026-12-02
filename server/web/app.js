@@ -164,8 +164,12 @@ route(/^\/$/, async () => {
       ${d.open_test && !sesTestIds(d.sesion).includes(d.open_test.id) ? `<a href="#/t/${d.open_test.id}" class="hot"><span class="n">›</span><span class="t"><b>${d.open_test.kind === "simulacro" ? "Seguir con el simulacro" : d.open_test.kind === "infinito" ? "Seguir en modo infinito" : "Seguir con el test"}</b><span>${esc(d.open_test.title)} · ${d.open_test.kind === "infinito" ? "sin final" : d.open_test.n + " preguntas"}${d.open_test.kind === "simulacro" ? " · el tiempo corre" : ""}</span></span></a>` : ""}
       ${d.open_sp ? `<a href="#/sp/${d.open_sp.id}" class="hot"><span class="n">›</span><span class="t"><b>Seguir con el supuesto</b><span>${esc(d.open_sp.title)} · el tiempo corre</span></span></a>` : ""}
       ${appCode() && d.apk_latest > appCode() ? `<a href="#/ajustes" class="hot"><span class="n">↑</span><span class="t"><b>Hay una versión nueva de la app</b><span>Instálala desde Ajustes con un toque</span></span></a>` : ""}
+      ${(d.salud || []).map((x) => `<a href="${x.link}" class="hot warn"><span class="n">!</span><span class="t"><b>${esc(x.title)}</b><span>${esc(x.body)}</span></span></a>`).join("")}
       ${d.update_available ? `<a href="#/ajustes" class="hot"><span class="n">↑</span><span class="t"><b>Hay una versión nueva de OpoTest</b><span>Actualízala desde Ajustes con un toque</span></span></a>` : ""}
     </section>
+    ${d.novedades ? `<section class="sheet nov"><div class="row"><b class="grow">Novedades de esta versión</b><span class="tiny">${esc(d.novedades.at.slice(8, 10) + "/" + d.novedades.at.slice(5, 7))}</span></div>
+      <ul class="small">${d.novedades.items.slice(0, 8).map((x) => `<li>${esc(x.text)}</li>`).join("")}</ul>
+      <button class="btn small quiet" id="novok">Entendido</button></section>` : ""}
     ${sesionCard(d.sesion)}
     <h2 class="sub">Más opciones</h2>
     <section class="grid3">
@@ -184,6 +188,8 @@ route(/^\/$/, async () => {
     ${tem.work || tem.nopdf ? `<section class="small muted">Temario: ${tem.ok} de ${tem.n} documentos indexados${tem.work ? ", leyendo escaneados con OCR" : ""}${tem.nopdf ? `, ${tem.nopdf} sin PDF en la Raspberry` : ""}.</section>` : ""}
     <section class="row"><a class="btn quiet small" href="#/historial">${ICON.hist} Historial</a><span class="grow"></span><span class="tiny">${d.total_questions.toLocaleString("es-ES")} preguntas · ${d.ia_questions} de IA</span></section>
   </main>`;
+  const nk = $app.querySelector("#novok");
+  nk && (nk.onclick = async () => { nk.closest("section").remove(); try { await api("/novedades/seen", { body: {} }); } catch (e) { } });
 }, "home");
 
 /* ------------------------------------------------------------------ sesión del día */
@@ -522,7 +528,7 @@ function sourcesBlock(it) {
   return `<div class="srcs" data-q="${it.id}" data-ch="${it.chosen || ""}">
       <button data-s="temario">${ICON.book}Temario</button><button data-s="internet">${ICON.web}Internet${readyDot(it, "internet")}</button><button data-s="ia">${ICON.ai}IA${readyDot(it, "ia")}</button></div>
     <div class="srcpanel" id="sp-${it.id}"></div>
-    <p style="margin-top:12px"><button class="btn quiet small" data-fix="${it.id}">La correcta es otra</button></p>`;
+    <p class="row wrap" style="margin-top:12px"><button class="btn quiet small" data-fix="${it.id}">La correcta es otra</button><button class="btn quiet small" data-rep="${it.id}">Esta pregunta está mal</button></p>`;
 }
 function wireAfter(it, root = $app, onFix) {
   root.querySelectorAll(`[data-rq="${it.id}"]`).forEach((g) => g.addEventListener("click", async (e) => {
@@ -541,9 +547,47 @@ function wireAfter(it, root = $app, onFix) {
     g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
     loadSource(it, b.dataset.s, root.querySelector("#sp-" + it.id));
   }));
+  const rp = root.querySelector(`[data-rep="${it.id}"]`);
+  rp && rp.addEventListener("click", () => reportQuestion(it, rp));
   const fx = root.querySelector(`[data-fix="${it.id}"]`);
   fx && fx.addEventListener("click", () => fixCorrect(it, (q) => { Object.assign(it, q, { is_correct: it.chosen === q.correct ? 1 : 0 }); onFix ? onFix() : render(); }));
 }
+const MOTIVOS = ["Ambigua", "Hay más de una correcta", "Ninguna es correcta", "La solución está mal", "Dato desactualizado", "Repetida", "Mal redactada"];
+function reportQuestion(it, btn) {
+  const picked = new Set();
+  modal(`<h2>¿Qué le pasa?</h2><p class="small muted">Se retira de tus tests al momento. La IA la revisa en segundo plano: si tiene arreglo vuelve corregida, si estaba bien vuelve y te explica por qué.</p>
+    <div class="chips" id="mot">${MOTIVOS.map((m) => `<button class="chip" data-m="${esc(m)}" aria-pressed="false">${esc(m)}</button>`).join("")}</div>
+    <label class="field"><span>Detalle (opcional)</span><textarea id="motx" rows="3" placeholder="Por ejemplo: desde 2023 el plazo es de 10 días"></textarea></label>
+    <p class="small err" id="moterr" hidden>Elige un motivo o escribe el detalle</p>
+    <button class="btn guide block" id="motok">Retirar y revisar</button>`, (box, close) => {
+    box.querySelector("#mot").onclick = (e) => { const b = e.target.closest("[data-m]"); if (!b) return; const m = b.dataset.m; picked.has(m) ? picked.delete(m) : picked.add(m); b.setAttribute("aria-pressed", picked.has(m)); box.querySelector("#moterr").hidden = true; };
+    box.querySelector("#motx").oninput = () => { box.querySelector("#moterr").hidden = true; };
+    box.querySelector("#motok").onclick = async () => {
+      const txt = box.querySelector("#motx").value.trim();
+      if (!picked.size && !txt) { box.querySelector("#moterr").hidden = false; return; }
+      try {
+        await api(`/questions/${it.id}/report`, { body: { motivo: [...picked].join(", ") + (txt ? (picked.size ? ". " : "") + txt : "") } });
+        close(); toast("Retirada. La IA la revisará y te avisará", 3500);
+        if (btn) { btn.disabled = true; btn.textContent = "Reportada"; }
+      } catch (e) { toast(e.message); }
+    };
+  });
+}
+route(/^\/calidad$/, async () => {
+  $app.innerHTML = topbar("Preguntas reportadas", { back: true }) + loading();
+  const r = await api("/calidad");
+  const ST = { pendiente: ["", "Pendiente de revisar"], bien: ["ok", "Estaba bien: ha vuelto"], corregida: ["ok", "Corregida y devuelta"], descartada: ["ia", "Descartada"], restaurada: ["", "La devolviste tú"] };
+  $app.innerHTML = topbar("Preguntas reportadas", { back: true }) + `<main>
+    <section class="sheet"><p class="small">${r.pending} pendientes de revisar · ${r.duplicates} duplicadas retiradas automáticamente</p>
+      <p class="tiny">La IA revisa una cada pocos minutos cuando hay alguna encendida. Las duplicadas son preguntas de IA casi iguales a otra que ya tenías; las que ya habías respondido se quedan.</p></section>
+    <section class="sheet">${r.items.length ? r.items.map((x) => `<div class="list-item"><div class="small">${esc((x.text || "").slice(0, 160))}</div>
+      <div class="tiny"><span class="tag ${ST[x.status][0]}">${ST[x.status][1]}</span> · ${esc(x.motivo || "")} · ${fmtDate(x.created_at)}</div>
+      ${x.resultado ? `<p class="small muted" style="margin:6px 0 0">${esc(x.resultado)}</p>` : ""}
+      ${x.status === "pendiente" || x.status === "descartada" ? `<button class="btn quiet small" data-undo="${x.id}" style="margin-top:6px">Devolverla a mis tests</button>` : ""}
+      ${x.question_id ? ` <a class="small" href="#/q/${x.question_id}">Ver</a>` : ""}</div>`).join("") : `<p class="small muted">No has reportado ninguna pregunta.</p>`}</section>
+  </main>`;
+  $app.querySelectorAll("[data-undo]").forEach((b) => b.onclick = async () => { try { await api(`/calidad/${b.dataset.undo}/undo`, { body: {} }); toast("Devuelta"); render(); } catch (e) { toast(e.message); } });
+});
 function fixCorrect(it, cb) {
   modal(`<h2>¿Cuál es la correcta?</h2><p class="small muted">Se guardará en el banco y se recalcularán tus resultados de esta pregunta.</p>
     <div class="opts">${L.filter((k) => it[k]).map((k) => `<button class="opt ${k === it.correct ? "right" : ""}" data-k="${k}"><span class="bub">${k}</span><span class="txt">${esc(it[k])}</span></button>`).join("")}</div>`,
@@ -991,9 +1035,23 @@ function pctBars(rows, label) {
     const col = p >= 70 ? "var(--ok)" : p >= 50 ? "#c98a14" : "var(--ko)";
     return `<div class="b"><span class="lab">${label(r)}</span><span class="val">${p}%</span><span class="track"><i style="width:${p}%;background:${col}"></i></span></div>`; }).join("")}</div>`;
 }
+function notaCard(nt) {
+  if (!nt) return "";
+  const n = nt.now || {};
+  const f2 = (x) => String(x.toFixed(2)).replace(".", ",");
+  const ws = nt.weeks || [];
+  const max = 10;
+  const bars = ws.map((w) => `<div class="nb"><i style="height:${w.nota == null ? 0 : Math.max(3, (100 * w.nota) / max)}%" class="${w.nota == null ? "" : w.nota >= 5 ? "ok" : "ko"}"></i><span>${w.label === "esta" ? "ahora" : w.label.replace("-", "−") + "s"}</span></div>`).join("");
+  return `<section class="sheet nota"><p class="small muted" style="margin:0">Nota estimada · ${esc(nt.escala)}</p>
+      <div class="big">${n.nota == null ? "–" : f2(n.nota)}<small> /10</small></div>
+      <p class="tiny" style="margin:2px 0 0">${n.nota == null ? `Necesito al menos 10 preguntas nuevas en ${nt.days} días para calcularla (llevas ${n.n || 0}).` : `${n.acierto}% de acierto · ${n.ok} aciertos y ${n.ko} fallos en ${n.n} preguntas nuevas, últimos ${nt.days} días`}</p>
+    <div class="nbars">${bars}</div>
+    <p class="tiny" style="margin-top:8px">Como en el examen: acierto +1, fallo −1/3. Solo cuenta la primera vez que ves cada pregunta y no cuentan los repasos de falladas. Contestar al azar entre 4 da 0 de media; si puedes descartar una opción, ya compensa responder.</p>
+    ${(nt.sims || []).length ? `<p class="small" style="margin:6px 0 0">Simulacros: ${nt.sims.map((x) => `<b>${f2(x.nota)}</b>`).join(" · ")}</p>` : ""}</section>`;
+}
 route(/^\/stats$/, async () => {
   $app.innerHTML = topbar("Progreso") + loading();
-  const s = await api("/stats");
+  const [s, nt] = await Promise.all([api("/stats"), api("/nota").catch(() => null)]);
   const T = s.totals;
   let period = LS.get("period", "dias");
   const pct = T.answered ? Math.round(100 * T.correct / T.answered) : 0;
@@ -1005,6 +1063,7 @@ route(/^\/stats$/, async () => {
     const lab = period === "dias" ? (r) => new Date(r.label).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : period === "semanas" ? (r) => "sem " + r.label.slice(5) : (r) => r.label;
     $app.innerHTML = topbar("Progreso") + `<main>
       <section class="row wrap"><a class="btn ghost grow" href="#/mapa">Mapa de temas</a><a class="btn ghost grow" href="#/simulacro">Simulacros</a></section>
+      ${notaCard(nt)}
       <section class="kpis">
         <div class="sheet"><b>${T.answered.toLocaleString("es-ES")}</b><span>preguntas respondidas</span></div>
         <div class="sheet"><b>${pct}%</b><span>de acierto global</span></div>
@@ -1452,6 +1511,7 @@ route(/^\/ajustes$/, async () => {
   $app.innerHTML = topbar("Ajustes", { back: true }) + `<main>
     <section class="sheet"><h2>Estudio diario</h2>
       ${num("daily_goal", "Mínimo diario de preguntas", 1, 1000)}
+      <p><a class="small" href="#/calidad">Preguntas reportadas y duplicadas</a></p>
       <label class="field"><span>Duración de la sesión del día</span><select data-k="sesion_minutos">${[15, 25, 45].map((v) => `<option value="${v}" ${+s.sesion_minutos === v ? "selected" : ""}>${v} minutos</option>`).join("")}</select></label>
       ${num("daily_new_questions", "Preguntas nuevas generadas cada día (0 = no generar)", 0, 100)}
       <label class="field"><span>Dificultad de las preguntas de IA ${s.gen_level_auto ? `(automática, ahora nivel ${s.gen_level})` : ""}</span>
@@ -1693,12 +1753,21 @@ async function drawBackup() {
 async function drawUpdate(check = false) {
   const el = document.getElementById("upd"); if (!el) return;
   let st;
-  try { st = check ? await api("/update/check", { timeout: 600000 }) : (await api("/backup")).update; } catch (e) { el.innerHTML = `<p class="small err">${esc(e.message)}</p><button class="btn small quiet" id="updc">Buscar actualizaciones</button>`; el.querySelector("#updc").onclick = () => drawUpdate(true); return; }
+  let prev = null;
+  try { const bk = await api("/backup"); prev = bk.previous; st = check ? await api("/update/check", { timeout: 600000 }) : bk.update; } catch (e) { el.innerHTML = `<p class="small err">${esc(e.message)}</p><button class="btn small quiet" id="updc">Buscar actualizaciones</button>`; el.querySelector("#updc").onclick = () => drawUpdate(true); return; }
   st = st || {};
   el.innerHTML = `<p class="small">Versión instalada: <b>${esc(st.current || "desconocida")}</b>${st.checked ? ` · comprobado ${esc(st.checked)}` : ""}</p>
-    ${st.available ? `<p class="small"><b>Hay una versión nueva (${esc(st.latest)}).</b></p>${(st.changes || []).length ? `<ul class="small" style="margin:6px 0 0 18px">${st.changes.slice(0, 12).map((c) => `<li>${esc(c.text)} <span class="tiny">${esc(c.date || "")}</span></li>`).join("")}</ul>` : ""}` : st.checked ? `<p class="small muted">Tienes la última versión.</p>` : ""}
+    ${st.available ? `<p class="small"><b>Hay una versión nueva (${esc(st.latest)}).</b>${st.ci === "ok" ? ` <span class="tag ok">Probada</span>` : st.ci === "pendiente" ? ` <span class="tag">Probándose en GitHub…</span>` : st.ci === "fallo" ? ` <span class="tag ia">Prueba fallida: no se instalará</span>` : ""}</p>${(st.changes || []).length ? `<ul class="small" style="margin:6px 0 0 18px">${st.changes.slice(0, 12).map((c) => `<li>${esc(c.text)} <span class="tiny">${esc(c.date || "")}</span></li>`).join("")}</ul>` : ""}` : st.checked ? `<p class="small muted">Tienes la última versión.</p>` : ""}
     <div class="row" style="margin-top:10px"><button class="btn small quiet grow" id="updc">Buscar actualizaciones</button>${st.available ? `<button class="btn small grow" id="upda">Actualizar ahora</button>` : ""}</div>
-    <p class="tiny">Descarga el código de tu GitHub en la Raspberry y la reinicia. Tus datos no se tocan y antes se hace una copia de seguridad.</p>`;
+    <p class="tiny">Descarga el código de tu GitHub en la Raspberry y la reinicia. Tus datos no se tocan y antes se hace una copia de seguridad.</p>
+    ${prev ? `<p class="small" style="margin-top:10px">¿Algo va mal desde la última actualización?</p><button class="btn small quiet block" id="updr">Volver a la versión anterior (${esc(prev.id)}${prev.date ? " · " + esc(prev.date) : ""})</button>` : ""}`;
+  const ur = el.querySelector("#updr");
+  ur && (ur.onclick = async () => {
+    if (!confirm("Se instala la versión anterior del servidor y se reinicia. Tus datos no se tocan. ¿Seguir?")) return;
+    ur.disabled = true; ur.innerHTML = `<span class="spinner"></span> Volviendo…`;
+    try { await api("/update/rollback", { body: {}, timeout: 900000 }); waitRestart("Volviendo a la versión anterior…"); }
+    catch (e) { toast(e.message); ur.disabled = false; ur.textContent = "Volver a la versión anterior"; }
+  });
   el.querySelector("#updc").onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = `<span class="spinner"></span> Buscando…`; drawUpdate(true); };
   const ua = el.querySelector("#upda");
   ua && (ua.onclick = async () => { ua.disabled = true; ua.innerHTML = `<span class="spinner"></span> Actualizando…`; try { await api("/update/apply", { body: {}, timeout: 900000 }); waitRestart("Reiniciando con la versión nueva…"); } catch (e) { toast(e.message); ua.disabled = false; ua.textContent = "Actualizar ahora"; } });

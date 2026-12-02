@@ -1,0 +1,80 @@
+"""Prueba de humo: arranca el servidor con un banco de preguntas inventado y recorre las pantallas principales.
+La ejecuta GitHub Actions antes de dar por buena una versión (así una actualización rota no llega a la Raspberry).
+Uso: python tests/smoke.py   (desde server/)"""
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+tmp = tempfile.mkdtemp()
+os.environ.update(OPOTEST_DATA=tmp, OPOTEST_TEMARIO=os.path.join(tmp, "temario"), OPOTEST_NO_SCHEDULER="1")
+os.makedirs(os.environ["OPOTEST_TEMARIO"], exist_ok=True)
+
+import db  # noqa: E402
+
+db.init()
+c = db.conn()
+for i in range(60):
+    c.execute("""INSERT INTO questions(origin,text,a,b,c,d,correct,escala,is_new,hash)
+                 VALUES(?,?,?,?,?,?,?,?,?,?)""",
+              ("ia" if i % 3 == 0 else "banco", f"Pregunta de prueba número {i} sobre el ENS y la Ley 39/2015",
+               "uno", "dos", "tres", "cuatro", "abcd"[i % 4], "A2" if i % 2 else "A1", 1 if i % 3 == 0 else 0, f"h{i}"))
+c.commit()
+
+from starlette.testclient import TestClient  # noqa: E402
+
+import app  # noqa: E402
+
+fails = []
+
+
+def check(method, path, ok=(200,), **kw):
+    r = getattr(cli, method)(path, **kw)
+    status = "ok " if r.status_code in ok else "MAL"
+    print(f"{status} {method.upper():6} {path} -> {r.status_code}")
+    if r.status_code not in ok:
+        fails.append(f"{path}: {r.status_code} {r.text[:300]}")
+    try:
+        return r.json()
+    except Exception:
+        return None
+
+
+with TestClient(app.app) as cli:
+    check("get", "/")
+    check("get", "/static/app.js")
+    check("get", "/static/styles.css")
+    check("get", "/api/health")
+    check("get", "/api/home")
+    check("get", "/api/settings")
+    check("get", "/api/catalog")
+    check("get", "/api/stats")
+    check("get", "/api/fichas")
+    check("get", "/api/leyes")
+    check("get", "/api/ia/estado")
+    check("get", "/api/backup")
+    check("get", "/api/novedades")
+    check("get", "/api/nota")
+    t = check("post", "/api/tests", json={"kind": "normal", "n": 5})
+    if t:
+        for it in t["items"]:
+            check("post", f"/api/tests/{t['id']}/answer", json={"pos": it["pos"], "chosen": "a"})
+        check("post", f"/api/tests/{t['id']}/finish", json={})
+        qid = t["items"][0]["id"]
+        check("post", f"/api/questions/{qid}/report", json={"motivo": "prueba"})
+    check("get", "/api/sesion")
+    nx = check("post", "/api/sesion/next", json={})
+    inf = check("post", "/api/infinito", json={})
+    if inf:
+        more = check("post", f"/api/tests/{inf['id']}/more", json={})
+        if more and more["n"] <= inf["n"]:
+            fails.append("modo infinito: no añade preguntas")
+        check("post", f"/api/tests/{inf['id']}/answer", json={"pos": 0, "chosen": "b"})
+        check("post", f"/api/tests/{inf['id']}/finish", json={})
+    check("get", "/api/salud")
+
+if fails:
+    print("\nFALLOS:\n" + "\n".join(fails))
+    sys.exit(1)
+print("\nTodo bien")

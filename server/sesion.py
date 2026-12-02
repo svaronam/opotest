@@ -266,3 +266,39 @@ def summary():
         ok += r["ok"] or 0
         ko += r["ko"] or 0
     return {"ok": ok, "ko": ko}
+
+
+# ------------------------------------------------------------------ nota estimada (como en el examen)
+
+EXCLUDE_KINDS = ("repaso", "falladas")        # repasar tus fallos baja el % a propósito: no cuenta para la nota
+
+
+def nota(days=14):
+    """Nota estimada sobre 10 con la fórmula del examen (acierto +1, fallo −1/3) en tus últimos días,
+    contando solo la primera vez que ves cada pregunta y sin los tests de repaso."""
+    escala = db.load_config().get("default_escala") or "A2"
+    ex = ",".join("?" * len(EXCLUDE_KINDS))
+
+    def calc(where, args):
+        r = db.q1(f"""SELECT COUNT(*) n, SUM(a.is_correct=1) ok, SUM(a.is_correct=0) ko FROM attempts a
+                      JOIN tests t ON t.id=a.test_id JOIN questions q ON q.id=a.question_id
+                      WHERE t.kind NOT IN ({ex}) AND q.escala=? AND a.chosen IS NOT NULL
+                        AND a.id=(SELECT MIN(id) FROM attempts a2 WHERE a2.question_id=a.question_id) AND {where}""",
+                  (*EXCLUDE_KINDS, escala, *args))
+        n, ok, ko = r["n"] or 0, r["ok"] or 0, r["ko"] or 0
+        if n < 10:
+            return {"n": n, "nota": None}
+        return {"n": n, "ok": ok, "ko": ko, "acierto": round(100 * ok / n), "nota": round(max(0, ok - ko / 3) * 10 / n, 2)}
+
+    now = calc("a.day >= date('now','localtime',?)", (f"-{days} days",))
+    weeks = []
+    for w in range(7, -1, -1):
+        r = calc("a.day > date('now','localtime',?) AND a.day <= date('now','localtime',?)",
+                 (f"-{(w + 1) * 7} days", f"-{w * 7} days"))
+        weeks.append({"label": f"-{w}" if w else "esta", **r})
+    sims = db.q("""SELECT finished_at, ok, ko, n FROM tests WHERE kind='simulacro' AND finished_at IS NOT NULL
+                   ORDER BY id DESC LIMIT 5""")
+    for s in sims:
+        s["nota"] = round(max(0, s["ok"] - s["ko"] / 3) * 10 / max(1, s["n"]), 2)
+    # a partir de qué % de acierto compensa responder: con 4 opciones y −1/3, siempre que descartes al menos una
+    return {"escala": escala, "days": days, "now": now, "weeks": weeks, "sims": sims}

@@ -1,0 +1,25 @@
+name: Probar servidor
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'server/**', 'pi/**', '.github/workflows/test-server.yml' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  servidor:
+    name: Prueba del servidor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Dependencias
+        run: pip install "starlette>=0.40" "uvicorn>=0.30" httpx
+      - name: Sintaxis de la web
+        run: node --check server/web/app.js
+      - name: Prueba de humo
+        working-directory: server
+        run: python tests/smoke.py

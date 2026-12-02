@@ -39,6 +39,23 @@ def _ensure_repo():
             raise RuntimeError("No se pudo descargar el repositorio: " + (r.stderr or "").strip()[-300:])
 
 
+def ci_status(sha):
+    """Resultado de la prueba automática de GitHub para ese commit: ok | fallo | pendiente | desconocido."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{_repo_path()}/commits/{sha}/check-runs",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "OpoTest"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            runs = [x for x in json.loads(r.read().decode()).get("check_runs", []) if "servidor" in (x.get("name") or "").lower()]
+    except Exception:
+        return "desconocido"
+    if not runs:
+        return "desconocido"
+    if any(x.get("status") != "completed" for x in runs):
+        return "pendiente"
+    return "ok" if all(x.get("conclusion") in ("success", "skipped", "neutral") for x in runs) else "fallo"
+
+
 def deployed():
     return db.kv_get("deployed_commit", "") or ""
 
@@ -58,6 +75,7 @@ def check():
         changes = _git("log", "--format=%h|%ad|%s", "--date=format:%d/%m %H:%M", "-8", "origin/main").splitlines()
     items = [dict(zip(("id", "date", "text"), c.split("|", 2))) for c in changes if c.count("|") >= 2]
     out = {"current": cur[:7] or "desconocida", "latest": remote[:7], "available": cur != remote,
+           "ci": ci_status(remote) if cur != remote else "ok",
            "changes": items[:30], "checked": time.strftime("%Y-%m-%d %H:%M")}
     db.kv_set("update_check", json.dumps(out, ensure_ascii=False))
     return out
@@ -79,11 +97,23 @@ def _copy_tree(src, dst):
             os.replace(tmp, d)
 
 
-def apply():
+def apply(target=None):
+    """Instala origin/main (o el commit «target», para volver atrás) y reinicia."""
     _ensure_repo()
     _git("fetch", "--depth", "50", "origin", "main", timeout=300)
-    _git("reset", "--hard", "origin/main")
+    prev = deployed()
+    if not target:
+        st = ci_status(_git("rev-parse", "origin/main"))
+        if st == "fallo":
+            raise ValueError("La prueba automática de GitHub ha fallado con esta versión: no se instala para no romper "
+                             "la Raspberry. Espera a la siguiente.")
+    _git("reset", "--hard", target or "origin/main")
     commit = _git("rev-parse", "HEAD")
+    if prev and prev != commit:
+        hist = json.loads(db.kv_get("deploy_history", "[]") or "[]")
+        if not target:
+            hist.append(prev)
+        db.kv_set("deploy_history", json.dumps(hist[-10:]))
     import backup
     try:
         backup.make("antes-de-actualizar")
@@ -102,7 +132,33 @@ def apply():
     # el OCR usa el mismo código: se reinicia si sudo lo permite sin contraseña; si no, al reiniciar la Pi
     subprocess.run(["sudo", "-n", "systemctl", "restart", "opotest-ocr"], capture_output=True, timeout=30)
     threading.Timer(1.5, lambda: os._exit(0)).start()      # systemd vuelve a arrancar el servidor con el código nuevo
+    try:
+        import novedades
+        novedades.mark_updated(prev, commit)
+    except Exception:
+        pass
     return {"updated_to": commit[:7], "restarting": True}
+
+
+def previous():
+    hist = json.loads(db.kv_get("deploy_history", "[]") or "[]")
+    if not hist:
+        return None
+    c = hist[-1]
+    try:
+        info = _git("log", "-1", "--format=%h|%ad|%s", "--date=format:%d/%m %H:%M", c).split("|", 2)
+        return {"id": info[0], "date": info[1], "text": info[2], "commit": c}
+    except Exception:
+        return {"id": c[:7], "date": "", "text": "", "commit": c}
+
+
+def rollback():
+    p = previous()
+    if not p:
+        raise ValueError("No hay una versión anterior guardada (se guarda a partir de la próxima actualización).")
+    hist = json.loads(db.kv_get("deploy_history", "[]") or "[]")
+    db.kv_set("deploy_history", json.dumps(hist[:-1]))
+    return apply(target=p["commit"])
 
 
 def _repo_path():

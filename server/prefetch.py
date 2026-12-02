@@ -134,6 +134,9 @@ def tick():
         import backup, updater
         backup.tick()
         updater.tick()
+        import calidad, salud
+        calidad.tick()
+        salud.tick()
     except Exception:
         traceback.print_exc()
 
