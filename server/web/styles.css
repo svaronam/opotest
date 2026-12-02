@@ -423,3 +423,4 @@ label.chip:has(input:checked) { border-color: var(--ink); font-weight: 700; }
 details.adv { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
 details.adv > summary { cursor: pointer; font-weight: 700; font-size: .95rem; padding: 4px 0; }
 details.adv[open] > summary { margin-bottom: 8px; }
+.topr { display: flex; align-items: center; gap: 6px; }

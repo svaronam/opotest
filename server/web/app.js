@@ -46,7 +46,12 @@ function modal(html, onMount) {
   return m;
 }
 function topbar(title, { back = false, right = "" } = {}) {
-  return `<header class="top">${back ? `<button class="back" aria-label="Volver" onclick="goBack()">‹</button>` : ""}<h1>${esc(title)}</h1>${right}</header>`;
+  // la rueda de Ajustes está siempre, menos mientras haces un test o un supuesto (y en el propio Ajustes)
+  const h = location.hash;
+  const busy = /^#\/(t|sp)\/\d+/.test(h) || /^#\/test\/(repaso|nuevas|rapido|5min)$/.test(h) || h.startsWith("#/ajustes");
+  const gear = busy || right.includes('href="#/ajustes"') ? "" : `<a class="iconbtn" href="#/ajustes" aria-label="Ajustes">${ICON.gear}</a>`;
+  const r = right || gear ? `<span class="topr">${right}${gear}</span>` : "";
+  return `<header class="top">${back ? `<button class="back" aria-label="Volver" onclick="goBack()">‹</button>` : ""}<h1>${esc(title)}</h1>${r}</header>`;
 }
 const loading = () => `<div class="empty"><span class="spinner"></span></div>`;
 const errBox = (e) => `<main><div class="empty err">${esc(e.message || e)}</div></main>`;
