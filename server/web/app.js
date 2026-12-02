@@ -747,9 +747,17 @@ function markPage(text, hlInfo) {
   return { html: esc(text.slice(0, a)) + `<mark class="jump" tabindex="-1">${terms(esc(text.slice(a, b)))}</mark>` + esc(text.slice(b)), found: true };
 }
 /* ---- términos con definición: subrayado rosa (el servidor dice dónde aparecen) */
+const glOn = () => LS.get("gloss", true);
+function setGloss(on, quiet) {
+  LS.set("gloss", !!on);
+  document.querySelectorAll(".glbox").forEach((b) => b.remove());
+  if (on) { if (!quiet) render(); }
+  else document.querySelectorAll(".glt").forEach((t) => t.replaceWith(document.createTextNode(t.textContent)));
+  toast(on ? "Subrayados activados" : "Subrayados desactivados. Puedes volver a activarlos en Ajustes", 3000);
+}
 function glText(s, spans) {
   s = s || "";
-  if (!spans || !spans.length) return esc(s);
+  if (!spans || !spans.length || !glOn()) return esc(s);
   let out = "", i = 0;
   for (const [a, b, k] of [...spans].sort((x, y) => x[0] - y[0])) {
     if (a < i) continue;
@@ -782,7 +790,8 @@ document.addEventListener("click", async (e) => {
   box.querySelector(".x").onclick = (ev) => { ev.stopPropagation(); box.remove(); t.classList.remove("on"); };
   try {
     const r = glCache[k] || (glCache[k] = await api("/glosario/t/" + encodeURIComponent(k)));
-    box.querySelector(".glb").innerHTML = `${r.siglas ? `<p class="tiny">${esc(r.siglas)}</p>` : ""}<p class="small">${esc(r.definicion)}</p>${r.ejemplo ? `<p class="small muted"><b>Ejemplo:</b> ${esc(r.ejemplo)}</p>` : ""}`;
+    box.querySelector(".glb").innerHTML = `${r.siglas ? `<p class="tiny">${esc(r.siglas)}</p>` : ""}<p class="small">${esc(r.definicion)}</p>${r.ejemplo ? `<p class="small muted"><b>Ejemplo:</b> ${esc(r.ejemplo)}</p>` : ""}<p class="tiny" style="margin-top:6px"><a href="javascript:void 0" class="gloff">Quitar subrayados y definiciones</a></p>`;
+    box.querySelector(".gloff").onclick = (ev) => { ev.stopPropagation(); setGloss(false); };
   } catch (err) { box.querySelector(".glb").innerHTML = `<p class="small err">${esc(err.message)}</p>`; }
 }, true);
 
@@ -1728,6 +1737,7 @@ route(/^\/ajustes$/, async () => {
     <section class="sheet"><h2>Avisos y aplicación</h2>
       <div class="row wrap"><button class="btn quiet grow" id="dg">Diagnóstico</button></div><div id="dgo" class="small" style="margin:8px 0 12px"></div>
       <div class="row wrap"><button class="btn quiet grow" id="tn">Probar notificación</button>${isAndroid ? `<button class="btn quiet grow" id="srv">Cambiar servidor</button>` : ""}</div>
+      <label class="ckrow"><input type="checkbox" id="glsw" ${glOn() ? "checked" : ""}><span><b>Subrayar términos con definición</b><br><span class="tiny">El subrayado rosa en enunciados y opciones, y su definición al tocarlo. «¿Qué es?» al seleccionar texto sigue funcionando.</span></span></label>
       <label class="field"><span>Tema de color</span><select id="theme">${[["auto", "Como el sistema"], ["light", "Claro"], ["dark", "Oscuro"]].map(([v, t]) => `<option value="${v}" ${theme === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       <p class="tiny">Servidor: ${esc(location.host)} · temario en ${esc(s.temario_dir)}</p>
     </section>
@@ -1790,6 +1800,7 @@ route(/^\/ajustes$/, async () => {
   $app.querySelector("#tn").onclick = async () => { await api("/notifications/test", { body: {} }); if (isAndroid) window.Android.checkNow(); toast(isAndroid ? "Enviada: debería llegar en unos segundos" : "Creada (las notificaciones llegan en la app del móvil)"); };
   const srv = $app.querySelector("#srv"); srv && (srv.onclick = () => window.Android.openSettings());
   $app.querySelector("#theme").onchange = (e) => { LS.set("theme", e.target.value); applyTheme(); };
+  $app.querySelector("#glsw").onchange = (e) => setGloss(e.target.checked, true);
 });
 
 function applyTheme() {
