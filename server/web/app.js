@@ -1297,3 +1297,53 @@ function applyTheme() {
 try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); } catch (e) {}
 applyTheme();
 render();
+
+/* ---- «¿Qué es?»: subraya un término y sale una explicación corta (se guarda: repetirlo no gasta) */
+(function glossary() {
+  let btn = null, pop = null, timer = null;
+  const ZONES = ".qtext, .opt, .expl, .ai, .note, .flash, .art, .spenun, .sheet .small";
+  const clear = () => { btn && btn.remove(); btn = null; };
+  const closePop = () => { pop && pop.remove(); pop = null; };
+  function place(el, rect) {
+    const w = Math.min(340, window.innerWidth - 16);
+    el.style.width = w + "px";
+    let left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8));
+    let top = rect.bottom + 8;
+    el.style.left = left + "px"; el.style.top = top + "px";
+    requestAnimationFrame(() => { if (top + el.offsetHeight > window.innerHeight - 70) el.style.top = Math.max(8, rect.top - el.offsetHeight - 8) + "px"; });
+  }
+  async function show(term, context, rect) {
+    clear(); closePop();
+    pop = document.createElement("div"); pop.className = "glpop"; pop.setAttribute("role", "dialog");
+    pop.innerHTML = `<div class="row"><b class="grow">${esc(term)}</b><button class="x" aria-label="Cerrar">×</button></div><div class="glb"><span class="spinner"></span></div>`;
+    document.body.appendChild(pop); place(pop, rect);
+    pop.querySelector(".x").onclick = closePop;
+    const me = pop;
+    try {
+      const r = await api("/glosario", { body: { term, context }, timeout: 30000 });
+      if (pop !== me) return;
+      me.querySelector(".glb").innerHTML = `${r.siglas ? `<p class="tiny">${esc(r.siglas)}</p>` : ""}<p class="small">${esc(r.definicion)}</p>${r.ejemplo ? `<p class="small muted"><b>Ejemplo:</b> ${esc(r.ejemplo)}</p>` : ""}<p class="tiny">${r.cached ? "Guardado · no gasta cuota" : "Explicación de la IA"}</p>`;
+      place(me, rect);
+    } catch (e) { if (pop === me) me.querySelector(".glb").innerHTML = `<p class="small err">${esc(e.message)}</p>`; }
+  }
+  function check() {
+    const sel = window.getSelection();
+    const term = sel && sel.toString().trim();
+    if (!term || term.length < 2 || term.length > 80 || sel.rangeCount === 0) return clear();
+    const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+    const zone = node && node.closest(ZONES);
+    if (!zone || node.closest("textarea, input, .glpop")) return clear();
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    if (!rect.width) return clear();
+    const qt = document.querySelector(".qtext");
+    const context = (zone.textContent || "").slice(0, 400) + (qt && !zone.contains(qt) ? " | " + qt.textContent.slice(0, 300) : "");
+    if (!btn) { btn = document.createElement("button"); btn.className = "glbtn"; btn.textContent = "¿Qué es?"; document.body.appendChild(btn); }
+    btn.onpointerdown = (e) => { e.preventDefault(); show(term, context, rect); };
+    btn.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - 45, window.innerWidth - 100)) + "px";
+    btn.style.top = Math.max(8, rect.top - 44) + "px";
+  }
+  document.addEventListener("selectionchange", () => { clearTimeout(timer); timer = setTimeout(check, 350); });
+  document.addEventListener("pointerdown", (e) => { if (pop && !pop.contains(e.target) && e.target !== btn) closePop(); }, true);
+  window.addEventListener("hashchange", () => { clear(); closePop(); });
+  window.addEventListener("scroll", clear, { passive: true });
+})();

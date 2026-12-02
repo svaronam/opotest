@@ -376,3 +376,9 @@ figure.diagram figcaption { font-size: .82rem; font-weight: 700; color: var(--in
 .mmhint .lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin: 0 4px 0 8px; }
 .mmhint .lg.ok { background: var(--ok-soft); border: 2px solid var(--ok); }
 .mmhint .lg.ko { background: var(--ko-soft); border: 1.5px solid var(--ko); }
+
+/* ---- ¿Qué es? */
+.glbtn { position: fixed; z-index: 60; padding: 8px 14px; border-radius: 999px; border: 0; background: var(--guide); color: #fff; font: inherit; font-weight: 700; font-size: .85rem; box-shadow: 0 4px 14px rgba(0,0,0,.35); cursor: pointer; }
+.glpop { position: fixed; z-index: 61; background: var(--sheet); color: var(--ink); border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); max-height: 60vh; overflow: auto; }
+.glpop .x { border: 0; background: none; color: var(--ink-2); font-size: 1.3rem; cursor: pointer; line-height: 1; }
+.glpop p { margin: 6px 0 0; }

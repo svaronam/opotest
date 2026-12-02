@@ -196,6 +196,8 @@ def init():
     import leyes
     supuestos.init()
     leyes.init()
+    import glosario
+    glosario.init()
 
 
 def q(sql, args=()):
