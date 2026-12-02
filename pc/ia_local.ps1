@@ -34,6 +34,14 @@ if (-not (Get-NetFirewallRule -DisplayName $regla -ErrorAction SilentlyContinue)
 }
 Write-Host "Regla '$regla' lista."
 
+# El servidor escucha en 0.0.0.0, pero el cliente tiene que hablarle por 127.0.0.1 (a 0.0.0.0 no se puede conectar en Windows)
+$env:OLLAMA_HOST = "127.0.0.1:11434"
+$listo = $false
+for ($i = 0; $i -lt 30 -and -not $listo; $i++) {
+    try { Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:11434/api/tags" -TimeoutSec 2 | Out-Null; $listo = $true } catch { Start-Sleep 2 }
+}
+if (-not $listo) { throw "Ollama no ha arrancado. Ábrelo desde el menú Inicio y vuelve a ejecutar este script." }
+
 Paso "4/5 Descargando el modelo $Modelo (unos 9 GB, solo la primera vez)"
 & $exe pull $Modelo
 if ($LASTEXITCODE -ne 0) { throw "No se pudo descargar $Modelo" }
