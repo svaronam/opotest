@@ -1075,16 +1075,27 @@ route(/^\/tema\/([^/]+)(?:\/p\/(\d+))?(?:\/h\/(.+))?$/, async (id, page, hjson) 
     <section class="reader" id="rd">${d.indexed ? "" : `<p class="muted small">El texto de este tema aún no está disponible${d.status === "sin_pdf" ? ": falta copiar el PDF a la Raspberry." : "; se está procesando."}</p>`}</section>
     <section id="more"></section></main>`;
   const rd = $app.querySelector("#rd"), more = $app.querySelector("#more");
+  const seen = {};                // líneas que se repiten en muchas páginas = cabeceras y pies
+  let fetching = false, done = false, prevEnd = "";
   async function load() {
+    if (fetching || done) return;
+    fetching = true;
     const r = await api(`/temario/${id}/pages?from=${from}&to=${from + 9}`);
+    for (const p of r.pages) for (const l of new Set(lineKeys(p.text))) seen[l] = (seen[l] || 0) + 1;
+    const pagesSeen = Math.max(1, from + r.pages.length - 1);
+    const rep = new Set(Object.keys(seen).filter((k) => seen[k] >= Math.max(2, Math.min(4, pagesSeen * 0.4))));
     rd.insertAdjacentHTML("beforeend", r.pages.map((p) => {
-      let body = esc(p.text);
-      if (hlInfo && String(p.page) === String(page) && p.text) body = markPage(p.text, hlInfo).html;
-      return `<div class="pgno" id="pg${p.page}">Página ${p.page}${p.ocr ? " · OCR" : ""}</div><div class="pg">${body || '<span class="muted">(página sin texto)</span>'}</div>`;
+      const txt = cleanPage(p.text, rep, prevEnd);
+      prevEnd = txt.slice(-1);
+      const body = hlInfo && String(p.page) === String(page) && txt ? markPage(txt, hlInfo).html : esc(txt);
+      return `<div class="pgno" id="pg${p.page}">${p.page}${p.ocr ? " · OCR" : ""}</div><div class="pg"><p>${body.replace(/\n\n+/g, "</p><p>") || '<span class="muted">(página sin texto)</span>'}</p></div>`;
     }).join(""));
     from += 10;
-    more.innerHTML = from <= r.total && r.pages.length ? `<button class="btn quiet block" id="lm">Cargar más páginas</button>` : "";
-    const lm = more.querySelector("#lm"); lm && (lm.onclick = load);
+    done = !(from <= r.total && r.pages.length);
+    more.innerHTML = done ? "" : `<div class="empty" id="lm"><span class="spinner"></span></div>`;
+    fetching = false;
+    const lm = more.querySelector("#lm");
+    if (lm) new IntersectionObserver((es, ob) => { if (es.some((e) => e.isIntersecting)) { ob.disconnect(); load(); } }, { rootMargin: "1200px" }).observe(lm);
   }
   if (d.indexed) {
     await load();
@@ -1112,13 +1123,39 @@ route(/^\/tema\/([^/]+)(?:\/p\/(\d+))?(?:\/h\/(.+))?$/, async (id, page, hjson) 
   };
 }, "temario");
 
-/* visor PDF con pdf.js */
+/* limpieza del texto extraído del PDF: fuera cabeceras/pies repetidos y números de página, y las líneas
+   partidas por la maquetación se unen en párrafos (así se lee como un texto continuo) */
+const lineKey = (l) => l.trim().replace(/\d+/g, "#").replace(/\s+/g, " ").toLowerCase();
+// solo se miran las primeras 3 y las últimas 6 líneas con texto de cada página (zona de cabecera y pie)
+const edgeIdx = (lines) => { const nz = lines.map((l, i) => (l.trim() ? i : -1)).filter((i) => i >= 0); return new Set([...nz.slice(0, 3), ...nz.slice(-6)]); };
+const lineKeys = (t) => { const ls = (t || "").split("\n"); const e = edgeIdx(ls); return ls.filter((_, i) => e.has(i)).map(lineKey).filter((k) => k.length > 2 && k.length < 260); };
+function cleanPage(text, rep, prevEnd) {
+  const lines = (text || "").split("\n").map((l) => l.replace(/\s+/g, " ").trim());
+  const edge = edgeIdx(lines);
+  const kept = lines.filter((l, i) => !(edge.has(i) && (rep.has(lineKey(l)) || /^(p[aá]g(ina)?\.?\s*)?\d{1,3}(\s*(de|\/)\s*\d{1,3})?$/i.test(l))));
+  let out = "", prev = prevEnd === "." ? "." : "";
+  for (const l of kept) {
+    if (!l) { if (out && !out.endsWith("\n\n")) out += "\n\n"; prev = "."; continue; }
+    const newPara = /^(\d+(\.\d+)*\.?|[a-zA-Z]\)|[-•·▪◦o»–])\s/.test(l) || (l.length >= 8 && l.length < 90 && !/^\(/.test(l) && l === l.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{4}/.test(l));
+    if (!out) out = l;
+    else if (out.endsWith("\n\n")) out += l;
+    else if (newPara || /[.:;?!»”)]$/.test(prev) && /^[A-ZÁÉÍÓÚÑ¿¡"«(]/.test(l)) out += "\n\n" + l;
+    else if (/[a-záéíóúñ]-$/.test(out) && /^[a-záéíóúñ]/.test(l)) out = out.slice(0, -1) + l;
+    else out += " " + l;
+    prev = l.slice(-1);
+  }
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/* visor PDF con pdf.js: todas las páginas seguidas (como un pergamino) y zoom con dos dedos o con − / + */
 let pdfjs = null;
 route(/^\/pdf\/([^/]+)\/(\d+)(?:\/(resumen))?$/, async (id, page, res) => {
   const url = `/api/temario/${id}/pdf?file=${res ? "resumen" : "0"}${token() ? "&" + tokq() : ""}`;
   $app.innerHTML = topbar(res ? "Resumen" : "PDF", { back: true, right: `<a class="btn small quiet" href="${url}" target="_blank" id="ext">Abrir fuera</a>` }) +
-    `<main><div class="row" style="margin-bottom:10px"><button class="btn quiet small" id="pv">‹</button><span class="grow small" style="text-align:center" id="pi">Cargando…</span><button class="btn quiet small" id="nx">›</button></div><div class="pdfwrap" id="pw"></div></main>`;
+    `<main class="pdfmain"><div class="pdfscroll" id="ps"><div class="pdfwrap" id="pw"><div class="empty"><span class="spinner"></span><p class="small" id="pi">Cargando…</p></div></div></div>
+     <div class="pdfbar"><button class="btn quiet small" id="zo" aria-label="Alejar">−</button><span class="small" id="pn">–</span><button class="btn quiet small" id="zi" aria-label="Acercar">+</button></div></main>`;
   if (isAndroid) $app.querySelector("#ext").onclick = (e) => { e.preventDefault(); window.Android.openExternal(location.origin + url); };
+  const ps = $app.querySelector("#ps"), pw = $app.querySelector("#pw"), pn = $app.querySelector("#pn");
   try {
     if (!pdfjs) {
       const CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/";
@@ -1131,25 +1168,96 @@ route(/^\/pdf\/([^/]+)\/(\d+)(?:\/(resumen))?$/, async (id, page, res) => {
       }
     }
     const task = pdfjs.getDocument({ url, disableAutoFetch: true, rangeChunkSize: 1 << 20 });
-    task.onProgress = (ev) => { const pi = $app.querySelector("#pi"); if (pi && pi.textContent.startsWith("Cargando")) pi.textContent = `Cargando… ${(ev.loaded / 1e6).toFixed(1)} MB`; };
+    task.onProgress = (ev) => { const pi = $app.querySelector("#pi"); if (pi) pi.textContent = `Cargando… ${(ev.loaded / 1e6).toFixed(1)} MB`; };
     const doc = await task.promise;
-    let p = Math.min(+page || 1, doc.numPages);
-    const pw = $app.querySelector("#pw"), pi = $app.querySelector("#pi");
-    const show = async () => {
-      pi.textContent = `Página ${p} de ${doc.numPages}`;
-      const pg = await doc.getPage(p);
-      const w = pw.clientWidth || 360, vp0 = pg.getViewport({ scale: 1 });
-      const scale = (w / vp0.width) * Math.min(window.devicePixelRatio || 1, 2);
+    const N = doc.numPages;
+    const first = await doc.getPage(1);
+    const v1 = first.getViewport({ scale: 1 });
+    const ratio = v1.height / v1.width;
+    let zoom = 1;
+    const baseW = () => (ps.clientWidth || 360) - 16;
+    pw.innerHTML = Array.from({ length: N }, (_, k) => `<div class="pp" data-p="${k + 1}"><span class="ppn">${k + 1}</span></div>`).join("");
+    const boxes = [...pw.querySelectorAll(".pp")];
+    const layout = () => {
+      const w = Math.round(baseW() * zoom);
+      pw.style.width = w + "px";
+      boxes.forEach((b) => { b.style.width = w + "px"; b.style.height = Math.round(w * (+b.dataset.r || ratio)) + "px"; });
+    };
+    const rendered = new Map();              // página → zoom con el que se pintó
+    const render = async (b) => {
+      const p = +b.dataset.p;
+      if (rendered.get(p) === zoom) return;
+      rendered.set(p, zoom);
+      const pg = p === 1 ? first : await doc.getPage(p);
+      const v = pg.getViewport({ scale: 1 });
+      if (Math.abs(v.height / v.width - ratio) > 0.01) { b.dataset.r = v.height / v.width; layout(); }
+      const cssW = b.clientWidth;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      let scale = (cssW / v.width) * dpr;
+      const maxPx = 6e6;                                  // límite de memoria por página
+      if (v.width * v.height * scale * scale > maxPx) scale = Math.sqrt(maxPx / (v.width * v.height));
       const vp = pg.getViewport({ scale });
       const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
-      await pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
-      pw.innerHTML = ""; pw.appendChild(c);
+      try { await pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise; } catch (e) { rendered.delete(p); return; }
+      if (rendered.get(p) !== zoom) return;               // cambió el zoom mientras pintaba
+      b.querySelector("canvas")?.remove(); b.appendChild(c);
     };
-    $app.querySelector("#pv").onclick = () => { if (p > 1) { p--; show(); } };
-    $app.querySelector("#nx").onclick = () => { if (p < doc.numPages) { p++; show(); } };
-    await show();
+    const drop = (b) => { const p = +b.dataset.p; if (rendered.has(p)) { rendered.delete(p); b.querySelector("canvas")?.remove(); } };
+    layout();
+    const io = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? render(e.target) : drop(e.target))), { rootMargin: "1500px 0px" });
+    boxes.forEach((b) => io.observe(b));
+    // página actual
+    const cur = () => { const mid = window.innerHeight / 2; let best = 1; for (const b of boxes) { const r = b.getBoundingClientRect(); if (r.top <= mid) best = +b.dataset.p; else break; } return best; };
+    const showN = () => { pn.textContent = `${cur()} / ${N}`; };
+    window.addEventListener("scroll", showN, { passive: true });
+    const unhook = () => { window.removeEventListener("scroll", showN); window.removeEventListener("hashchange", unhook); io.disconnect(); };
+    window.addEventListener("hashchange", unhook);
+    if (+page > 1 && boxes[+page - 1]) boxes[+page - 1].scrollIntoView({ block: "start" });
+    showN();
+    // zoom manteniendo el punto (cx, cy de la pantalla) en su sitio
+    const setZoom = (z, cx = window.innerWidth / 2, cy = window.innerHeight / 2) => {
+      z = Math.max(1, Math.min(4, z));
+      if (Math.abs(z - zoom) < 0.01) return;
+      const r = pw.getBoundingClientRect();
+      const fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+      zoom = z; layout();
+      const r2 = pw.getBoundingClientRect();
+      ps.scrollLeft += r2.left + fx * r2.width - cx;
+      window.scrollBy(0, r2.top + fy * r2.height - cy);
+      boxes.forEach((b) => { const rb = b.getBoundingClientRect(); if (rb.bottom > -1500 && rb.top < window.innerHeight + 1500) render(b); else drop(b); });
+      $app.querySelector("#zo").disabled = zoom <= 1;
+    };
+    $app.querySelector("#zi").onclick = () => setZoom(zoom * 1.5);
+    $app.querySelector("#zo").onclick = () => setZoom(zoom / 1.5);
+    $app.querySelector("#zo").disabled = true;
+    // pellizco con dos dedos: escala en vivo con CSS y al soltar se repinta nítido
+    let pinch = null;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    ps.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        const r = pw.getBoundingClientRect();
+        pinch = { d: dist(e.touches), cx, cy, s: 1 };
+        pw.style.transformOrigin = `${cx - r.left}px ${cy - r.top}px`;
+      }
+    }, { passive: true });
+    ps.addEventListener("touchmove", (e) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      pinch.s = Math.max(1 / zoom, Math.min(4 / zoom, dist(e.touches) / pinch.d));
+      pw.style.transform = `scale(${pinch.s})`;
+    }, { passive: false });
+    ps.addEventListener("touchend", () => {
+      if (!pinch) return;
+      const p0 = pinch; pinch = null;
+      pw.style.transform = ""; pw.style.transformOrigin = "";
+      setZoom(zoom * p0.s, p0.cx, p0.cy);
+    });
+    // doble toque: acercar / volver a encajar
+    let lastTap = 0;
+    ps.addEventListener("click", (e) => { const t = Date.now(); if (t - lastTap < 300) setZoom(zoom > 1 ? 1 : 2.2, e.clientX, e.clientY); lastTap = t; });
   } catch (e) {
-    $app.querySelector("#pi").innerHTML = `<span class="err">No se pudo abrir el PDF aquí (${esc(e.message)}). Prueba con «Abrir fuera».</span>`;
+    pw.innerHTML = `<div class="empty err small">No se pudo abrir el PDF aquí (${esc(e.message)}). Prueba con «Abrir fuera».</div>`;
   }
 }, "temario");
 

@@ -234,9 +234,10 @@ details.bloque > summary::-webkit-details-marker { display: none; }
 details.bloque > summary::after { content: "+"; margin-left: auto; font-size: 1.3rem; color: var(--ink-3); }
 details.bloque[open] > summary::after { content: "–"; }
 .reader { background: var(--sheet); border-radius: var(--r-md); padding: 18px 16px; font-size: 1rem; line-height: 1.62; }
-.reader .pg { white-space: pre-wrap; word-break: break-word; font-size: .96rem; }
-.reader .pgno { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; color: var(--guide); font-weight: 700; font-size: .85rem; }
-.reader .pgno::after { content: ""; flex: 1; height: 1px; background: var(--guide-soft); }
+.reader .pg { word-break: break-word; font-size: .98rem; }
+.reader .pg p { margin: 0 0 .8em; text-align: justify; hyphens: auto; }
+.reader .pgno { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; color: var(--ink-3); font-weight: 600; font-size: .68rem; }
+.reader .pgno::before, .reader .pgno::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .pct { height: 4px; background: var(--line); border-radius: 2px; margin-top: 6px; overflow: hidden; }
 .pct > i { display: block; height: 100%; background: var(--ok); }
 .pct.mid > i { background: #c98a14; }
@@ -497,3 +498,14 @@ h2.sub { font-size: .95rem; color: var(--ink-2); font-weight: 600; margin: 4px 2
 #bussrc { margin-bottom: 6px; }
 #bussrc .bn { color: var(--ink-3); font-weight: 600; }
 .list-item.bx { cursor: default; }
+/* visor PDF continuo */
+.pdfmain { padding-left: 0; padding-right: 0; }
+.pdfscroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.pdfwrap { margin: 0 auto; will-change: transform; }
+.pdfwrap .pp { position: relative; background: #fff; margin: 0 auto 8px; box-shadow: var(--shadow); }
+.pdfwrap .pp canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pdfwrap .ppn { position: absolute; top: 45%; left: 0; right: 0; text-align: center; color: #bbb; font-size: .8rem; }
+.pdfbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h, 64px) + 14px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px;
+  background: var(--sheet); border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 6px; box-shadow: 0 6px 20px rgba(0,0,0,.35); z-index: 20; }
+.pdfbar .btn { min-height: 34px; width: 38px; padding: 0; font-size: 1.2rem; }
+.pdfbar #pn { min-width: 64px; text-align: center; font-weight: 600; }
