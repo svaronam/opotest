@@ -24,6 +24,7 @@ import prefetch
 import backup
 import extras
 import updater
+import sesion
 import local_ai
 import precarga_local
 import glosario
@@ -95,7 +96,13 @@ def health(req, body):
 
 
 def home(req, body):
-    return logic.home()
+    d = logic.home()
+    try:
+        d["sesion"] = sesion.get()
+    except Exception as e:
+        d["sesion"] = None
+        d["sesion_error"] = str(e)
+    return d
 
 
 def catalog(req, body):
@@ -169,7 +176,7 @@ def tests_get(req, body):
     t = logic.get_test(int(req.path_params["tid"]))
     if not t:
         raise KeyError("test")
-    return logic.sim_extra(t)
+    return _with_session(logic.sim_extra(t))
 
 
 def sim_create(req, body):
@@ -383,7 +390,39 @@ def tests_answer(req, body):
 
 
 def tests_finish(req, body):
-    return logic.finish(int(req.path_params["tid"]))
+    tid = int(req.path_params["tid"])
+    if db.scalar("SELECT kind FROM tests WHERE id=?", (tid,)) == "infinito":
+        t = sesion.finish_infinito(tid)
+        if t is None:
+            return {"deleted": True}
+        return _with_session(t)
+    return _with_session(logic.finish(tid))
+
+
+def _with_session(t):
+    if t and t.get("id"):
+        t["session"] = sesion.session_for_test(t["id"])
+    return t
+
+
+def sesion_get(req, body):
+    return {**sesion.get(), "summary": sesion.summary()}
+
+
+def sesion_next(req, body):
+    return sesion.next_step()
+
+
+def sesion_fichas(req, body):
+    return {"items": sesion.fichas_items()}
+
+
+def infinito_create(req, body):
+    return sesion.infinito()
+
+
+def infinito_more(req, body):
+    return sesion.more(int(req.path_params["tid"]))
 
 
 def tests_retry(req, body):
@@ -479,7 +518,7 @@ SETTINGS_KEYS = ["backup_remote", "backup_keep", "backup_hour", "local_llm_url",
                  "review_reminder_hour", "goal_reminder_hour", "default_escala", "ai_prefetch_daily", "net_prefetch_daily",
                  "batch_enabled", "batch_max_requests", "batch_model", "batch_net_nightly", "batch_start_hour", "batch_end_hour",
                  "fichas_daily_requests", "sim_questions", "sim_minutes", "target_retention",
-                 "sp_bloque", "sp_minutes", "sp_extract_daily", "leyes_daily_requests"]
+                 "sesion_minutos", "sp_bloque", "sp_minutes", "sp_extract_daily", "leyes_daily_requests"]
 
 
 def settings_get(req, body):
@@ -627,6 +666,11 @@ routes = [
     R("/api/tests/{tid:int}/answer", tests_answer, ["POST"]),
     R("/api/tests/{tid:int}/finish", tests_finish, ["POST"]),
     R("/api/tests/{tid:int}/retry", tests_retry, ["POST"]),
+    R("/api/tests/{tid:int}/more", infinito_more, ["POST"]),
+    R("/api/infinito", infinito_create, ["POST"]),
+    R("/api/sesion", sesion_get),
+    R("/api/sesion/next", sesion_next, ["POST"]),
+    R("/api/sesion/fichas", sesion_fichas),
     R("/api/history", history),
     R("/api/simulacro", sim_create, ["POST"]),
     R("/api/simulacro", sim_list),

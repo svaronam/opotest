@@ -48,7 +48,7 @@ function modal(html, onMount) {
 function topbar(title, { back = false, right = "" } = {}) {
   // la rueda de Ajustes está siempre, menos mientras haces un test o un supuesto (y en el propio Ajustes)
   const h = location.hash;
-  const busy = /^#\/(t|sp)\/\d+/.test(h) || /^#\/test\/(repaso|nuevas|rapido|5min)$/.test(h) || h.startsWith("#/ajustes");
+  const busy = /^#\/(t|sp)\/\d+/.test(h) || /^#\/test\/(repaso|nuevas|rapido|5min|infinito)$/.test(h) || h.startsWith("#/ajustes");
   const gear = busy || right.includes('href="#/ajustes"') ? "" : `<a class="iconbtn" href="#/ajustes" aria-label="Ajustes">${ICON.gear}</a>`;
   const r = right || gear ? `<span class="topr">${right}${gear}</span>` : "";
   return `<header class="top">${back ? `<button class="back" aria-label="Volver" onclick="goBack()">‹</button>` : ""}<h1>${esc(title)}</h1>${r}</header>`;
@@ -161,32 +161,88 @@ route(/^\/$/, async () => {
       ${seq ? `<div class="seq" aria-label="Respuestas de hoy">${[...seq].map((c) => `<i class="${c === "1" ? "ok" : "ko"}"></i>`).join("")}</div>` : ""}
     </section>
     <section class="todo">
-      ${d.open_test ? `<a href="#/t/${d.open_test.id}" class="hot"><span class="n">›</span><span class="t"><b>${d.open_test.kind === "simulacro" ? "Seguir con el simulacro" : "Seguir con el test"}</b><span>${esc(d.open_test.title)} · ${d.open_test.n} preguntas${d.open_test.kind === "simulacro" ? " · el tiempo corre" : ""}</span></span></a>` : ""}
+      ${d.open_test && !sesTestIds(d.sesion).includes(d.open_test.id) ? `<a href="#/t/${d.open_test.id}" class="hot"><span class="n">›</span><span class="t"><b>${d.open_test.kind === "simulacro" ? "Seguir con el simulacro" : d.open_test.kind === "infinito" ? "Seguir en modo infinito" : "Seguir con el test"}</b><span>${esc(d.open_test.title)} · ${d.open_test.kind === "infinito" ? "sin final" : d.open_test.n + " preguntas"}${d.open_test.kind === "simulacro" ? " · el tiempo corre" : ""}</span></span></a>` : ""}
       ${d.open_sp ? `<a href="#/sp/${d.open_sp.id}" class="hot"><span class="n">›</span><span class="t"><b>Seguir con el supuesto</b><span>${esc(d.open_sp.title)} · el tiempo corre</span></span></a>` : ""}
       ${appCode() && d.apk_latest > appCode() ? `<a href="#/ajustes" class="hot"><span class="n">↑</span><span class="t"><b>Hay una versión nueva de la app</b><span>Instálala desde Ajustes con un toque</span></span></a>` : ""}
       ${d.update_available ? `<a href="#/ajustes" class="hot"><span class="n">↑</span><span class="t"><b>Hay una versión nueva de OpoTest</b><span>Actualízala desde Ajustes con un toque</span></span></a>` : ""}
-      <a href="#/test/5min" class="five"><span class="n">5′</span><span class="t"><b>Modo 5 minutos</b><span>10 preguntas: falladas de hoy y tus temas más flojos</span></span></a>
-      <a href="#/test/repaso" class="${d.review_due ? "hot" : ""}"><span class="n ${d.review_due ? "" : "zero"}">${d.review_due}</span><span class="t"><b>Falladas por repasar</b><span>${d.review_due ? "Toca repasarlas hoy" : d.review_total ? `${d.review_total} en seguimiento, ninguna para hoy` : "Aún no hay fallos que repasar"}</span></span></a>
-      <a href="#/test/nuevas" class="${d.new_questions ? "hot" : ""}"><span class="n ${d.new_questions ? "" : "zero"} ${String(d.new_questions).length > 3 ? "long" : ""}">${d.new_questions}</span><span class="t"><b>Preguntas nuevas</b><span>${d.new_questions ? "Generadas con IA, sin hacer" : "Se generan cada mañana"}</span></span></a>
-      <a href="#/fichas" class="${d.fichas_due ? "hot" : ""}"><span class="n ${d.fichas_due ? "" : "zero"}">${d.fichas_due}</span><span class="t"><b>Fichas de conceptos</b><span>${d.fichas_due ? "Tarjetas por repasar hoy" : "Se crean solas a partir de tus fallos"}</span></span></a>
-      <a href="#/test/rapido"><span class="n">20</span><span class="t"><b>Test rápido</b><span>Prioriza tus temas débiles y lo que tienes olvidado</span></span></a>
     </section>
-    <section class="grid2"><a class="btn ghost" href="#/simulacro">Simulacro GSI</a><a class="btn ghost" href="#/supuesto">Supuesto práctico</a><a class="btn ghost" href="#/leyes">Leyes por artículos</a><a class="btn ghost" href="#/mapa">Mapa de temas</a><a class="btn quiet span2" href="#/estado-ia">Estado de la IA</a></section>
+    ${sesionCard(d.sesion)}
+    <h2 class="sub">Más opciones</h2>
+    <section class="grid3">
+      <a class="chipbtn hot2" href="#/test/infinito"><b>∞</b>Infinito</a>
+      <a class="chipbtn" href="#/test/rapido"><b>20</b>Test rápido</a>
+      <a class="chipbtn" href="#/test/5min"><b>5′</b>5 minutos</a>
+      <a class="chipbtn" href="#/test/repaso"><b>${d.review_due}</b>Falladas</a>
+      <a class="chipbtn" href="#/test/nuevas"><b>${d.new_questions > 999 ? (d.new_questions / 1000).toFixed(1).replace(".", ",") + "k" : d.new_questions}</b>Nuevas</a>
+      <a class="chipbtn" href="#/fichas"><b>${d.fichas_due}</b>Fichas</a>
+      <a class="chipbtn" href="#/simulacro">Simulacro</a>
+      <a class="chipbtn" href="#/supuesto">Supuesto</a>
+      <a class="chipbtn" href="#/leyes">Leyes</a>
+    </section>
+    <section class="grid2"><a class="btn quiet" href="#/mapa">Mapa de temas</a><a class="btn quiet" href="#/estado-ia">Estado de la IA</a></section>
     ${!d.ai_ready ? `<section class="sheet"><h3>Activa la IA</h3><p class="small muted">Para generar preguntas nuevas y explicaciones, añade tu API key de Gemini.</p><a class="btn small" href="#/ajustes">Ir a ajustes</a></section>` : ""}
     ${tem.work || tem.nopdf ? `<section class="small muted">Temario: ${tem.ok} de ${tem.n} documentos indexados${tem.work ? ", leyendo escaneados con OCR" : ""}${tem.nopdf ? `, ${tem.nopdf} sin PDF en la Raspberry` : ""}.</section>` : ""}
     <section class="row"><a class="btn quiet small" href="#/historial">${ICON.hist} Historial</a><span class="grow"></span><span class="tiny">${d.total_questions.toLocaleString("es-ES")} preguntas · ${d.ia_questions} de IA</span></section>
   </main>`;
 }, "home");
 
+/* ------------------------------------------------------------------ sesión del día */
+const SES_LBL = { repaso: "Falladas por repasar", fichas: "Fichas de conceptos", nuevas: "Preguntas nuevas" };
+const SES_SUB = { repaso: "Lo que toca antes de que se olvide", fichas: "Las más urgentes de hoy", nuevas: "De tus temas más flojos" };
+const SES_SHORT = { repaso: "Falladas", fichas: "Fichas", nuevas: "Nuevas" };
+const sesTestIds = (s) => (s && s.steps ? s.steps.map((x) => x.test_id).filter(Boolean) : []);
+function sesSeg(s) {
+  return `<div class="sseg">${s.steps.filter((x) => x.n).map((x) => `<i><b style="width:${Math.min(100, Math.round((100 * (x.done ? x.n : x.done_n || 0)) / x.n))}%"></b></i>`).join("")}</div>`;
+}
+function sesionCard(s) {
+  if (!s) return "";
+  const live = s.steps.filter((x) => x.n);
+  if (!live.length) return `<section class="sheet ses"><div class="row"><b class="grow">Sesión de hoy</b></div><p class="small muted">Hoy no tienes nada pendiente. Aprovecha el modo infinito si te apetece seguir.</p><a class="btn guide block" href="#/test/infinito">Modo infinito</a></section>`;
+  if (s.finished) return `<section class="sheet ses done"><div class="row"><b class="grow">Sesión de hoy completada</b><span class="okc">✓</span></div>${sesSeg(s)}
+    <p class="small muted">${s.summary ? `${s.summary.ok} aciertos y ${s.summary.ko} fallos en las preguntas. ` : ""}Lo fallado volverá cuando toque.</p>
+    <a class="btn guide block" href="#/test/infinito">Seguir en modo infinito</a></section>`;
+  const mins = Math.max(5, Math.round((s.minutes || 25) * (1 - s.done_total / Math.max(1, s.total))));
+  return `<section class="sheet ses"><div class="row"><b class="grow">Sesión de hoy</b><span class="small muted">~${mins} min</span></div>${sesSeg(s)}
+    ${live.map((x) => `<div class="sstep ${x.done ? "fin" : s.current === x.k ? "cur" : ""}"><span class="sn">${x.done ? "✓" : x.n}</span><span class="t"><b>${SES_LBL[x.k]}</b><span>${x.done ? "Hecho" : x.done_n ? `${x.done_n} de ${x.n}` : SES_SUB[x.k]}</span></span></div>`).join("")}
+    <button class="btn guide block" id="sesgo" onclick="sesionNext(this)">${s.started ? `Seguir · ${s.done_total} de ${s.total}` : "Empezar"}</button>
+    <p class="tiny" style="text-align:center;margin-top:8px">Puedes parar cuando quieras: se guarda por dónde vas</p></section>`;
+}
+async function sesionNext(btn) {
+  if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spinner"></span>`; }
+  try {
+    const r = await api("/sesion/next", { body: {} });
+    if (r.go === "test") location.hash = "#/t/" + r.test_id;
+    else if (r.go === "fichas") location.hash = "#/fichas/sesion";
+    else location.hash = "#/sesion/fin";
+  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = "Reintentar"; } }
+}
+function sesStrip(s) {
+  if (!s) return "";
+  return `<div class="sstrip">${s.steps.filter((x) => x.n).map((x) => `<span class="${x.done ? "fin" : s.current === x.k ? "cur" : ""}">${SES_SHORT[x.k]}${x.done ? " ✓" : s.current === x.k ? ` ${x.done_n}/${x.n}` : ""}</span>`).join("")}</div>`;
+}
+route(/^\/sesion\/fin$/, async () => {
+  $app.innerHTML = topbar("Sesión de hoy", { back: true }) + loading();
+  const s = await api("/sesion");
+  const sm = s.summary || { ok: 0, ko: 0 };
+  const fi = s.steps.find((x) => x.k === "fichas");
+  $app.innerHTML = topbar("Sesión de hoy", { back: true }) + `<main>
+    <section class="sheet goal done"><div class="count">✓ <small>Sesión completada</small></div>
+      <p class="small" style="margin:8px 0 0">${sm.ok} aciertos y ${sm.ko} fallos en ${sm.ok + sm.ko} preguntas${fi && fi.n ? ` · ${fi.n} fichas repasadas` : ""}.</p>
+      <p class="small muted" style="margin:4px 0 0">Lo que has fallado vuelve cuando toque, no tienes que apuntarlo.</p></section>
+    <section class="stack"><a class="btn guide block" href="#/test/infinito">Seguir en modo infinito</a><a class="btn quiet block" href="#/">Volver a Hoy</a></section>
+  </main>`;
+});
+
 /* ------------------------------------------------------------------ crear test */
 const defaultCfg = { temario: "", bloques: [], temas: [], escalas: [], origen: "todas", solo_examen: false, no_vistas: false, priorizar_no_vistas: true, n: 20, mode: "practica" };
 let catalog = null;
 async function getCatalog() { if (!catalog) catalog = await api("/catalog"); return catalog; }
 
-route(/^\/test\/(repaso|nuevas|rapido|5min)$/, async (kind) => {
+route(/^\/test\/(repaso|nuevas|rapido|5min|infinito)$/, async (kind) => {
   $app.innerHTML = topbar("Preparando test", { back: true }) + loading();
   try {
-    const t = kind === "rapido" ? await api("/quick", { body: { n: 20, title: "Test rápido" } })
+    const t = kind === "infinito" ? await api("/infinito", { body: {} })
+      : kind === "rapido" ? await api("/quick", { body: { n: 20, title: "Test rápido" } })
       : kind === "5min" ? await api("/quick", { body: { n: 10 } })
       : await api("/tests", { body: { kind, n: kind === "repaso" ? 100 : 50 } });
     location.replace("#/t/" + t.id);
@@ -326,7 +382,21 @@ route(/^\/t\/(\d+)$/, async (id) => {
   if (deadline) tickTimer = setInterval(clock, 1000);
 
   const answered = () => t.items.filter((x) => x.chosen != null).length;
+  const inf = t.kind === "infinito";
+  let loadingMore = false;
+  const moreIfNeeded = async () => {
+    if (!inf || loadingMore || pos < t.items.length - 3) return;
+    loadingMore = true;
+    try {
+      const nt = await api(`/tests/${id}/more`, { body: {} });
+      nt.items.forEach((x, i) => { if (t.items[i]) nt.items[i] = Object.assign(t.items[i], x.chosen == null ? {} : x); });
+      t.items = nt.items; t.n = nt.n;
+      const nx = $app.querySelector("#next"); if (nx) nx.disabled = pos >= t.items.length - 1;
+    } catch (e) { }
+    loadingMore = false;
+  };
   const draw = () => {
+    moreIfNeeded();
     sessionStorage.setItem(key, pos);
     const it = t.items[pos];
     const shown = t.mode === "practica" && it.chosen != null;
@@ -337,8 +407,10 @@ route(/^\/t\/(\d+)$/, async (id) => {
       it.a1_doc ? `<span class="tag">${temaLabel(it.a1_doc)}</span>` : "",
       it.a2_doc ? `<span class="tag">${temaLabel(it.a2_doc)}</span>` : "",
     ].join("");
-    $app.innerHTML = topbar(t.title || "Test", { back: true, right: `${deadline ? `<span class="clock" id="clock" aria-label="Tiempo restante"></span>` : ""}<button class="btn small quiet" id="nav">${pos + 1}/${t.n}</button>` }) + `<main>
-      <div class="progress" aria-hidden="true"><i style="width:${(100 * answered()) / t.n}%"></i></div>
+    const okN = t.items.filter((x) => x.is_correct === 1).length;
+    $app.innerHTML = topbar(t.session ? "Sesión de hoy" : t.title || "Test", { back: true, right: `${deadline ? `<span class="clock" id="clock" aria-label="Tiempo restante"></span>` : ""}<button class="btn small quiet" id="nav">${inf ? `∞ ${answered()}` : `${pos + 1}/${t.n}`}</button>` }) + `<main>
+      ${inf ? `<p class="tiny infline">${answered()} respondidas${answered() ? ` · ${Math.round((100 * okN) / answered())}% de acierto` : ""} · sin final, termina cuando quieras</p>` : `<div class="progress" aria-hidden="true"><i style="width:${(100 * answered()) / t.n}%"></i></div>`}
+      ${sesStrip(t.session)}
       <div class="qmeta">${tags}</div>
       <div class="qtext">${glText(it.text, (it.gl || {}).text)}</div>
       <div class="opts" role="radiogroup">${L.filter((k) => it[k]).map((k) => {
@@ -351,7 +423,8 @@ route(/^\/t\/(\d+)$/, async (id) => {
     </main>
     <div class="testbar"><div class="in">
       <button class="btn quiet" id="prev" ${pos === 0 ? "disabled" : ""} aria-label="Anterior">‹</button>
-      ${pos < t.n - 1 ? `<button class="btn grow" id="next">${it.chosen == null ? "Saltar" : "Siguiente"}</button>` : `<button class="btn grow guide" id="fin">${t.mode === "examen" ? "Corregir test" : "Terminar"}</button>`}
+      ${inf ? `<button class="btn grow" id="next" ${pos >= t.items.length - 1 ? "disabled" : ""}>${it.chosen == null ? "Saltar" : "Siguiente"}</button><button class="btn quiet" id="fin">Terminar</button>`
+        : pos < t.n - 1 ? `<button class="btn grow" id="next">${it.chosen == null ? "Saltar" : "Siguiente"}</button>` : `<button class="btn grow guide" id="fin">${t.mode === "examen" ? "Corregir test" : t.session ? "Terminar bloque" : "Terminar"}</button>`}
     </div></div>`;
     $app.querySelectorAll(".opts .opt").forEach((b) => {
       const go = () => { if (b.getAttribute("aria-disabled") !== "true") choose(b.dataset.k); };
@@ -377,8 +450,11 @@ route(/^\/t\/(\d+)$/, async (id) => {
   }
   async function finish(force) {
     const left = t.n - answered();
-    if (!force && left && !confirm(`Te quedan ${left} sin responder. ¿Corregir igualmente?`)) return;
-    try { t = await api(`/tests/${id}/finish`, { body: {} }); } catch (e) { return toast(e.message); }
+    if (!inf && !force && left && !confirm(`Te quedan ${left} sin responder. ¿Corregir igualmente?`)) return;
+    let r;
+    try { r = await api(`/tests/${id}/finish`, { body: {} }); } catch (e) { return toast(e.message); }
+    if (r.deleted) { sessionStorage.removeItem(key); guard = null; document.body.classList.remove("testing"); location.hash = "#/"; return; }
+    t = r;
     sessionStorage.removeItem(key);
     guard = null; if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
     results(t);
@@ -684,8 +760,9 @@ function results(t) {
         <div class="ok"><b>${t.ok}</b><span>aciertos</span></div><div class="ko"><b>${t.ko}</b><span>fallos</span></div>
         <div><b>${t.blank}</b><span>en blanco</span></div><div><b>${total10}</b><span>nota /10</span></div></div>
         <p class="tiny" style="margin:10px 0 0;text-align:center">Puntuación ${t.score} (acierto +1, fallo −1/3) · ${fmtDate(t.finished_at)}</p></section>
+      ${t.session ? `<section><button class="btn guide block" onclick="sesionNext(this)">${t.session.finished ? "Ver resumen de la sesión" : "Continuar la sesión"}</button>${sesStrip(t.session)}</section>` : ""}
       <section class="row wrap">
-        ${t.ko + t.blank ? `<button class="btn grow" id="retry">Repetir los ${t.ko + t.blank} fallos</button>` : ""}
+        ${t.ko + t.blank && !t.session ? `<button class="btn grow" id="retry">Repetir los ${t.ko + t.blank} fallos</button>` : ""}
         <a class="btn ghost grow" href="${t.kind === "simulacro" ? "#/simulacro" : "#/test"}">${t.kind === "simulacro" ? "Otro simulacro" : "Otro test"}</a></section>
       ${simBlock(t)}
       <section><div class="seg" id="f"><button data-v="ko" aria-pressed="${filter === "ko"}">Fallos y blancos</button><button data-v="ok" aria-pressed="${filter === "ok"}">Aciertos</button><button data-v="all" aria-pressed="${filter === "all"}">Todas</button></div></section>
@@ -1013,7 +1090,10 @@ route(/^\/mapa(?:\/(A1|A2))?$/, async (tem) => {
 /* ------------------------------------------------------------------ fichas */
 route(/^\/fichas(?:\/([^/]+))?$/, async (doc) => {
   $app.innerHTML = topbar("Fichas", { back: true }) + loading();
+  const ses = doc === "sesion";
+  if (ses) doc = null;
   let r = await api("/fichas?limit=60" + (doc ? "&doc=" + encodeURIComponent(doc) + "&all=1" : ""));
+  if (ses) r.items = (await api("/sesion/fichas")).items;
   let i = 0, flipped = false, okN = 0, koN = 0;
   const intro = () => `<section class="sheet"><p class="small muted">La IA convierte cada pregunta que fallas en una ficha con el dato exacto que hay que recordar. Se crean solas en segundo plano (${r.requests_today}/${r.cap} lotes hoy) y se repasan con el mismo sistema inteligente que las falladas.</p>
     <p class="small">${r.total} fichas · ${r.due} por repasar hoy · ${r.pending} falladas aún sin ficha</p>
@@ -1021,6 +1101,11 @@ route(/^\/fichas(?:\/([^/]+))?$/, async (doc) => {
   const draw = () => {
     const f = r.items[i];
     if (!f) {
+      if (ses) {
+        $app.innerHTML = topbar("Sesión de hoy", { back: true }) + `<main>${okN + koN ? `<section class="sheet goal done"><div class="count">${okN} <small>de ${okN + koN} sabidas</small></div><p class="small muted" style="margin:6px 0 0">Las que no sabías volverán pronto.</p></section>` : `<div class="empty">Fichas de la sesión hechas.</div>`}
+          <section><button class="btn guide block" onclick="sesionNext(this)">Continuar la sesión</button></section></main>`;
+        return;
+      }
       $app.innerHTML = topbar("Fichas", { back: true }) + `<main>${okN + koN ? `<section class="sheet goal done"><div class="count">${okN} <small>de ${okN + koN} sabidas</small></div><p class="small muted" style="margin:6px 0 0">Las que no sabías volverán pronto.</p></section>` : ""}
         ${!r.items.length && !(okN + koN) ? `<div class="empty">${r.total ? "No tienes fichas por repasar hoy." : "Todavía no hay fichas."}</div>` : ""}
         ${intro()}
@@ -1029,7 +1114,7 @@ route(/^\/fichas(?:\/([^/]+))?$/, async (doc) => {
       wireGen();
       return;
     }
-    $app.innerHTML = topbar(doc ? temaLabel(doc) : "Fichas", { back: true, right: `<span class="small muted">${i + 1}/${r.items.length}</span>` }) + `<main>
+    $app.innerHTML = topbar(ses ? "Sesión de hoy" : doc ? temaLabel(doc) : "Fichas", { back: true, right: `<span class="small muted">${i + 1}/${r.items.length}</span>` }) + `<main>
       <div class="progress" aria-hidden="true"><i style="width:${(100 * i) / r.items.length}%"></i></div>
       <button class="flash ${flipped ? "on" : ""}" id="card" aria-live="polite">
         <span class="tiny">${f.doc_id ? temaLabel(f.doc_id) : ""}</span>
@@ -1366,6 +1451,7 @@ route(/^\/ajustes$/, async () => {
   $app.innerHTML = topbar("Ajustes", { back: true }) + `<main>
     <section class="sheet"><h2>Estudio diario</h2>
       ${num("daily_goal", "Mínimo diario de preguntas", 1, 1000)}
+      <label class="field"><span>Duración de la sesión del día</span><select data-k="sesion_minutos">${[15, 25, 45].map((v) => `<option value="${v}" ${+s.sesion_minutos === v ? "selected" : ""}>${v} minutos</option>`).join("")}</select></label>
       ${num("daily_new_questions", "Preguntas nuevas generadas cada día (0 = no generar)", 0, 100)}
       <label class="field"><span>Dificultad de las preguntas de IA ${s.gen_level_auto ? `(automática, ahora nivel ${s.gen_level})` : ""}</span>
         <select data-k="gen_level">${[["auto", "Automática según tus resultados"], ["1", "1 · Como la media del examen"], ["2", "2 · Alta"], ["3", "3 · Muy alta"]]

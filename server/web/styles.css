@@ -428,3 +428,28 @@ details.adv { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 
 details.adv > summary { cursor: pointer; font-weight: 700; font-size: .95rem; padding: 4px 0; }
 details.adv[open] > summary { margin-bottom: 8px; }
 .topr { display: flex; align-items: center; gap: 6px; }
+
+/* sesión del día */
+.ses { border: 1.5px solid var(--guide-soft); }
+.ses .row b { font-size: 1.1rem; }
+.ses.done .okc { color: var(--ok); font-weight: 800; font-size: 1.2rem; }
+.sseg { display: flex; gap: 4px; margin: 10px 0 4px; }
+.sseg i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.sseg i b { display: block; height: 100%; background: var(--guide); }
+.sstep { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.sstep .sn { flex: none; width: 2.2rem; height: 2.2rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: .9rem; background: var(--guide-soft); color: var(--guide); }
+.sstep.fin .sn { background: var(--ok-soft); color: var(--ok); }
+.sstep.fin .t b { color: var(--ink-3); }
+.sstep .t { flex: 1; } .sstep .t b { display: block; } .sstep .t span { font-size: .88rem; color: var(--ink-2); }
+.ses .btn.block { margin-top: 10px; }
+h2.sub { font-size: .95rem; color: var(--ink-2); font-weight: 600; margin: 4px 2px -4px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.chipbtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 62px;
+  border: 1.5px solid var(--line); border-radius: var(--r-md); text-decoration: none; color: var(--ink); font-size: .85rem; font-weight: 600; padding: 8px 4px; text-align: center; }
+.chipbtn b { font-size: 1.05rem; font-weight: 800; }
+.chipbtn.hot2 { border-color: var(--guide); }
+.chipbtn.hot2 b { color: var(--guide); font-size: 1.3rem; line-height: 1; }
+.sstrip { display: flex; justify-content: space-between; gap: 6px; font-size: .78rem; color: var(--ink-3); margin: 4px 2px 10px; }
+.sstrip .cur { color: var(--ink); font-weight: 700; } .sstrip .fin { color: var(--guide); }
+.infline { margin: 0 2px 8px; }
