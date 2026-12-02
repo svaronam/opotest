@@ -224,13 +224,19 @@ function heatCard(c) {
     lastM = m;
   }
   return `<section class="sheet heat"><div class="row"><b class="grow">${c.streak ? `${c.streak} día${c.streak > 1 ? "s" : ""} seguido${c.streak > 1 ? "s" : ""} estudiando` : "Empieza tu racha hoy"}</b><span class="tiny">mejor: ${c.best}</span></div>
-    <div class="hwrap"><div class="hdow">${DOW.map((x, i) => `<span>${i % 2 ? "" : x}</span>`).join("")}</div>
+    <div class="hwrap"><div class="hdow"><span></span>${DOW.map((x, i) => `<span>${i % 2 ? "" : x}</span>`).join("")}</div>
     <div><div class="hmon" style="grid-template-columns:repeat(${cols},1fr)">${months}</div>
     <div class="hgrid" style="grid-template-columns:repeat(${cols},1fr)">${cells.map((x) => x ? `<button class="hc l${heatLevel(x, c.goal)} ${x.day === today ? "today" : ""}" data-d="${x.day}" aria-label="${x.day}: ${x.n + x.vf}"></button>` : `<i></i>`).join("")}</div></div></div>
     <div class="row hfoot"><span class="tiny grow" id="hinfo">Toca un día para ver qué hiciste</span><span class="hleg tiny">menos ${[0, 1, 2, 3, 4].map((l) => `<i class="hc l${l}"></i>`).join("")} más</span></div></section>`;
 }
 function wireHeat(c) {
   const g = document.querySelector(".hgrid"); if (!g || !c) return;
+  // las letras de los días, a la misma altura que las filas de cuadros
+  const fit = () => {
+    const cell = g.querySelector(".hc"), dow = document.querySelector(".hdow");
+    if (cell && dow) dow.style.gridTemplateRows = `14px repeat(7, ${cell.getBoundingClientRect().height}px)`;
+  };
+  fit(); window.addEventListener("resize", fit, { once: true });
   const by = Object.fromEntries(c.days.map((x) => [x.day, x]));
   g.onclick = (e) => {
     const b = e.target.closest(".hc"); if (!b) return;
