@@ -106,6 +106,15 @@ def set_gemini(on):
     db.kv_set("gemini_off", "0" if on else "1")
 
 
+def unavailable(cfg=None):
+    """Gemini no puede responder ahora: apagada, sin clave o todos sus modelos sin cuota."""
+    cfg = cfg or db.load_config()
+    if gemini_off() or not (cfg.get("gemini_api_key") or "").strip():
+        return True
+    blocked = blocked_models()
+    return all(m in blocked for m in _all_models(cfg))
+
+
 def quota_ok_for_background():
     """¿Conviene gastar cuota en algo no pedido (precarga)? No si el modelo principal está bloqueado o hubo 429 hace poco."""
     cfg = db.load_config()

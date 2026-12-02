@@ -85,7 +85,11 @@ def wants(kind, cfg=None, images=None):
         return False
     if grp == "supuestos" and kind == "supuesto-correccion":
         return False                      # corregir pide mucho razonamiento y a veces fotos: Gemini
-    return grp in (cfg.get("local_llm_uses") or []) and available(cfg)
+    if grp in (cfg.get("local_llm_uses") or []):
+        return available(cfg)
+    # Lo no marcado también va al portátil mientras Gemini no pueda (sin cuota, apagada o sin clave)
+    import gemini
+    return gemini.unavailable(cfg) and available(cfg)
 
 
 def _to_json_schema(s):

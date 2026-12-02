@@ -240,8 +240,9 @@ def active():
     loc_ok = loc_on and local_ai.available(cfg)
     gem_key = bool(cfg.get("gemini_api_key"))
     gem_on = gem_key and not gemini.gemini_off()
+    gem_ok = not gemini.unavailable(cfg)
     uses = cfg.get("local_llm_uses") or []
-    if loc_ok and "explicaciones" in uses:
+    if loc_ok and ("explicaciones" in uses or not gem_ok):
         engine = "local"
     elif gem_on:
         engine = "gemini"
@@ -251,5 +252,6 @@ def active():
         engine = "none"
     return {"engine": engine, "model": cfg.get("local_llm_model"),
             "local": {"configured": loc_conf, "on": loc_on, "ok": loc_ok, "why": local_ai._state.get("why", "")},
-            "gemini": {"key": gem_key, "on": gem_on, "today": sum(v for k, v in gemini.usage_today().items() if not k.startswith("_")),
+            "covering": bool(loc_ok and gem_on and not gem_ok),
+            "gemini": {"key": gem_key, "on": gem_on, "ok": gem_ok, "today": sum(v for k, v in gemini.usage_today().items() if not k.startswith("_")),
                        "blocked": list(gemini.blocked_models().keys())}}

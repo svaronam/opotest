@@ -1279,9 +1279,10 @@ route(/^\/estado-ia$/, async () => {
       : ["off", "Sin conexión", pc.why || "Portátil apagado o dormido."];
     const gstate = !g.key ? ["", "Sin clave", "Pon tu API key en Ajustes → IA."]
       : !g.on ? ["pause", "Apagada", "No se gasta nada de cuota."]
+      : g.on && g.ok === false ? ["off", "Sin cuota", `${g.today || 0} peticiones hoy · vuelve a las 9:01${ac.covering ? ". Mientras, el portátil lo hace todo (menos corregir supuestos)" : ""}`]
       : (g.blocked || []).length ? ["on", "Encendida", `${g.today || 0} peticiones hoy · sin cuota: ${g.blocked.join(", ")}`]
       : ["on", "Encendida", `${g.today || 0} peticiones hoy`];
-    const using = ac.engine === "local" ? "Ahora se usa el portátil" : ac.engine === "gemini" ? (pc.ok && !d.paused ? "Ahora se usa Gemini para las explicaciones (el portátil hace lo que elegiste)" : "Ahora se usa Gemini") : ac.engine === "local-parcial" ? "El portátil solo hace lo que elegiste en Ajustes; lo demás no funcionará" : "Ninguna IA encendida: las explicaciones y definiciones no funcionarán";
+    const using = ac.covering ? "Gemini sin cuota: el portátil cubre todo hasta que vuelva (la corrección de supuestos espera a Gemini)" : ac.engine === "local" ? "Ahora se usa el portátil" : ac.engine === "gemini" ? (pc.ok && !d.paused ? "Ahora se usa Gemini para las explicaciones (el portátil hace lo que elegiste)" : "Ahora se usa Gemini") : ac.engine === "local-parcial" ? "El portátil solo hace lo que elegiste en Ajustes; lo demás no funcionará" : "Ninguna IA encendida: las explicaciones y definiciones no funcionarán";
     return `<div class="engines">
       <div class="engine"><div><span class="pcdot ${lstate[0]}"></span><b>Portátil</b></div>
         <p class="small"><b>${lstate[1]}</b></p><p class="tiny">${esc(pc.model || "qwen2.5:14b")} · ${esc(lstate[2])}</p>
