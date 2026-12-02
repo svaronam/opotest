@@ -1035,6 +1035,30 @@ function pctBars(rows, label) {
     const col = p >= 70 ? "var(--ok)" : p >= 50 ? "#c98a14" : "var(--ko)";
     return `<div class="b"><span class="lab">${label(r)}</span><span class="val">${p}%</span><span class="track"><i style="width:${p}%;background:${col}"></i></span></div>`; }).join("")}</div>`;
 }
+function resetStats() {
+  const ck = (id, t, sub, on) => `<label class="ckrow"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span><b>${t}</b><br><span class="tiny">${sub}</span></span></label>`;
+  modal(`<h2>Reiniciar estadísticas</h2>
+    <p class="small">Siempre se borra: respuestas, tests, simulacros, racha, nota estimada y gráficas.</p>
+    ${ck("rs_rev", "Repaso de falladas", "Las falladas dejan de estar en seguimiento", true)}
+    ${ck("rs_new", "Preguntas de IA como nuevas", "Las de IA que ya viste vuelven a «Nuevas»", true)}
+    ${ck("rs_fic", "Progreso de las fichas", "Las fichas se quedan, pero vuelven a empezar el repaso", false)}
+    <p class="tiny">No se toca: preguntas, correcciones, definiciones, fichas, supuestos ni ajustes. Antes se hace una copia de seguridad que puedes restaurar desde Ajustes → Copias.</p>
+    <label class="field"><span>Escribe REINICIAR para confirmar</span><input id="rs_conf" autocomplete="off" autocapitalize="characters"></label>
+    <p class="small err" id="rs_err" hidden></p>
+    <button class="btn ko block" id="rs_go">Reiniciar</button>`, (box, close) => {
+    const err = box.querySelector("#rs_err");
+    box.querySelector("#rs_conf").oninput = () => { err.hidden = true; };
+    box.querySelector("#rs_go").onclick = async (e) => {
+      if (box.querySelector("#rs_conf").value.trim().toUpperCase() !== "REINICIAR") { err.textContent = "Escribe REINICIAR para confirmar"; err.hidden = false; return; }
+      e.target.disabled = true; e.target.innerHTML = `<span class="spinner"></span> Copia y reinicio…`;
+      try {
+        const r = await api("/stats/reset", { body: { confirm: "REINICIAR", review: box.querySelector("#rs_rev").checked, nuevas: box.querySelector("#rs_new").checked, fichas: box.querySelector("#rs_fic").checked }, timeout: 300000 });
+        close(); toast(`Hecho: ${(r.attempts || 0).toLocaleString("es-ES")} respuestas borradas. Copia: ${r.backup || "hecha"}`, 4500);
+        location.hash = "#/";
+      } catch (x) { err.textContent = x.message; err.hidden = false; e.target.disabled = false; e.target.textContent = "Reiniciar"; }
+    };
+  });
+}
 function notaCard(nt) {
   if (!nt) return "";
   const n = nt.now || {};
@@ -1082,6 +1106,8 @@ route(/^\/stats$/, async () => {
       ${s.escalas.length ? `<section><h2>Por escala y origen</h2><div class="sheet">${pctBars([...s.escalas.map((r) => ({ ...r, k: "Escala " + r.k })), ...s.origen.map((r) => ({ ...r, k: r.k === "ia" ? "Generadas por IA" : "Banco PreparaTIC" }))], (r) => r.k + ` <span class="tiny">(${r.n})</span>`)}</div></section>` : ""}
       ${s.worst_questions.length ? `<section><h2>Preguntas que más fallas</h2><div class="sheet">${s.worst_questions.map((q) => `<a class="list-item" href="#/q/${q.id}"><div class="small">${esc(q.text)}</div><div class="tiny">${q.ko} fallos de ${q.n}</div></a>`).join("")}</div></section>` : ""}
       ${s.hours.length ? `<section><h2>A qué hora rindes mejor</h2><div class="sheet">${pctBars(s.hours.filter((h) => h.n >= 5), (r) => `${String(r.h).padStart(2, "0")}:00 <span class="tiny">(${r.n})</span>`)}</div></section>` : ""}
+      <section class="sheet"><h3>Empezar de cero</h3><p class="small muted">Borra tu historial y estadísticas para arrancar limpio cuando empieces a estudiar en serio. Antes se hace una copia de seguridad.</p>
+        <button class="btn quiet small" onclick="resetStats()">Reiniciar estadísticas</button></section>
     </main>`;
     $app.querySelector("#per").onclick = (e) => { const b = e.target.closest("button"); if (b) { period = b.dataset.v; LS.set("period", period); draw(); } };
   };
@@ -1512,6 +1538,7 @@ route(/^\/ajustes$/, async () => {
     <section class="sheet"><h2>Estudio diario</h2>
       ${num("daily_goal", "Mínimo diario de preguntas", 1, 1000)}
       <p><a class="small" href="#/calidad">Preguntas reportadas y duplicadas</a></p>
+      <p><button class="btn quiet small" onclick="resetStats()">Reiniciar estadísticas</button></p>
       <label class="field"><span>Duración de la sesión del día</span><select data-k="sesion_minutos">${[15, 25, 45].map((v) => `<option value="${v}" ${+s.sesion_minutos === v ? "selected" : ""}>${v} minutos</option>`).join("")}</select></label>
       ${num("daily_new_questions", "Preguntas nuevas generadas cada día (0 = no generar)", 0, 100)}
       <label class="field"><span>Dificultad de las preguntas de IA ${s.gen_level_auto ? `(automática, ahora nivel ${s.gen_level})` : ""}</span>

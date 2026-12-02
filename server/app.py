@@ -404,6 +404,12 @@ def calidad_dedupe(req, body):
     return {"removed": calidad.dedupe()}
 
 
+def stats_reset(req, body):
+    if (body.get("confirm") or "").strip().upper() != "REINICIAR":
+        raise ValueError("Escribe REINICIAR para confirmar")
+    return sesion.reset_stats(bool(body.get("review", True)), bool(body.get("fichas", False)), bool(body.get("nuevas", True)))
+
+
 def nota_get(req, body):
     return sesion.nota(qp(req, "days", 14, int))
 
@@ -742,6 +748,7 @@ routes = [
     R("/api/calidad", calidad_list),
     R("/api/salud", salud_get),
     R("/api/nota", nota_get),
+    R("/api/stats/reset", stats_reset, ["POST"]),
     R("/api/novedades", nov_get),
     R("/api/novedades/seen", nov_seen, ["POST"]),
     R("/api/calidad/dedupe", calidad_dedupe, ["POST"]),

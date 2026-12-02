@@ -73,6 +73,10 @@ with TestClient(app.app) as cli:
         check("post", f"/api/tests/{inf['id']}/answer", json={"pos": 0, "chosen": "b"})
         check("post", f"/api/tests/{inf['id']}/finish", json={})
     check("get", "/api/salud")
+    check("post", "/api/stats/reset", ok=(400, 422, 500), json={"confirm": "no"})
+    r = check("post", "/api/stats/reset", json={"confirm": "REINICIAR"})
+    if r and check("get", "/api/stats")["totals"]["answered"] != 0:
+        fails.append("reiniciar estadísticas no ha borrado las respuestas")
 
 if fails:
     print("\nFALLOS:\n" + "\n".join(fails))

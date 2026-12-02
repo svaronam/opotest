@@ -9,6 +9,7 @@ elegidas igual que en la sesión (falladas que tocan, temas flojos, nuevas y alg
 """
 import json
 import random
+import time
 
 import db
 import extras
@@ -302,3 +303,32 @@ def nota(days=14):
         s["nota"] = round(max(0, s["ok"] - s["ko"] / 3) * 10 / max(1, s["n"]), 2)
     # a partir de qué % de acierto compensa responder: con 4 opciones y −1/3, siempre que descartes al menos una
     return {"escala": escala, "days": days, "now": now, "weeks": weeks, "sims": sims}
+
+
+# ------------------------------------------------------------------ reiniciar estadísticas
+
+def reset_stats(review=True, fichas=False, nuevas=True):
+    """Empieza de cero el progreso (para cuando te pones a estudiar en serio). Antes hace una copia de seguridad.
+    No toca: preguntas, correcciones, valoraciones, definiciones, fichas creadas, supuestos ni ajustes."""
+    name = None
+    try:
+        import backup
+        name = backup.make("antes-de-reiniciar")
+    except Exception as e:
+        raise ValueError(f"No se pudo hacer la copia de seguridad previa, así que no se borra nada: {e}")
+    c = db.conn()
+    out = {"backup": name,
+           "attempts": c.execute("DELETE FROM attempts").rowcount,
+           "tests": c.execute("DELETE FROM tests").rowcount}
+    c.execute("DELETE FROM test_items")
+    if review:
+        out["review"] = c.execute("DELETE FROM review").rowcount
+    if fichas:
+        out["fichas"] = c.execute("""UPDATE fichas SET stability=NULL, difficulty=NULL, last_review=NULL,
+                                     due=date('now','localtime'), reps=0, lapses=0""").rowcount
+    if nuevas:
+        out["nuevas"] = c.execute("UPDATE questions SET is_new=1 WHERE origin='ia' AND is_new=0").rowcount
+    c.execute("DELETE FROM kv WHERE k IN ('sesion')")
+    c.commit()
+    db.kv_set("stats_reset_at", time.strftime("%Y-%m-%d %H:%M"))
+    return out
