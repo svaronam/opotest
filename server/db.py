@@ -19,6 +19,7 @@ DEFAULT_CONFIG = {
     "local_precarga": True,
     "local_llm_url": "",
     "local_llm_model": "qwen2.5:14b",
+    "local_llm_ctx": 8192,
     "local_llm_uses": ["glosario", "explicaciones", "fichas"],
     "daily_goal": 50,             # mínimo diario de preguntas
     "daily_new_questions": 20,    # preguntas nuevas generadas cada día

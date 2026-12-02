@@ -87,7 +87,8 @@ def generate(prompt, schema=None, temperature=0.7, max_tokens=4096, timeout=180,
     model = (cfg.get("local_llm_model") or "qwen2.5:14b").strip()
     msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
     body = {"model": model, "messages": msgs, "stream": False, "keep_alive": "30m",
-            "options": {"temperature": temperature, "num_predict": max(512, min(max_tokens, 8192)), "num_ctx": 16384}}
+            "options": {"temperature": temperature, "num_predict": max(512, min(max_tokens, 6000)),
+                        "num_ctx": int(cfg.get("local_llm_ctx") or 8192)}}
     if schema:
         body["format"] = _to_json_schema(schema)
     req = urllib.request.Request(url + "/api/chat", data=json.dumps(body).encode(),

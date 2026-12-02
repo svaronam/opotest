@@ -1354,7 +1354,9 @@ route(/^\/ajustes$/, async () => {
       <a class="btn block" href="#/estado-ia" style="margin-bottom:10px">Estado de la IA y precarga</a>
       <p class="small muted">Con Ollama en tu portátil, la Raspberry le manda por Tailscale lo que elijas aquí. Si el PC está apagado o falla, se usa Gemini como siempre. Prepáralo con <b>pc\\ia_local.ps1</b>.</p>
       <label class="field"><span>Dirección del PC (IP de Tailscale)</span><input type="text" data-k="local_llm_url" value="${esc(s.local_llm_url || "")}" placeholder="http://100.x.y.z:11434"></label>
-      <label class="field"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
+      <div class="row"><label class="field grow"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
+        <label class="field"><span>Contexto</span><select data-k="local_llm_ctx">${[4096, 6144, 8192, 12288].map((v) => `<option value="${v}" ${(+s.local_llm_ctx || 8192) === v ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
+      <p class="tiny">Si en el PC «ollama ps» no dice «100% GPU», baja el contexto.</p>
       <div class="field"><span>Usar la IA local para</span><div class="chips" id="luses">${[["glosario", "«¿Qué es?»"], ["explicaciones", "Explicaciones, esquemas y precarga"], ["fichas", "Fichas"], ["preguntas", "Preguntas nuevas y de leyes"], ["supuestos", "Catálogo y supuestos nuevos"]].map(([k, t]) => `<label class="chip"><input type="checkbox" value="${k}" ${(s.local_llm_uses || []).includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
       <input type="hidden" data-k="local_llm_uses" id="lusesv" value="${esc((s.local_llm_uses || []).join(","))}">
       <p class="tiny">La corrección de supuestos (con tus fotos) sigue siempre en Gemini.</p>

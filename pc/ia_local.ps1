@@ -20,11 +20,22 @@ Write-Host "Ollama en $exe"
 Paso "2/5 Que escuche también por Tailscale"
 [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")
 [Environment]::SetEnvironmentVariable("OLLAMA_KEEP_ALIVE", "30m", "User")
+# Todo en la gráfica: solo CUDA (sin Vulkan, que cuenta la misma GPU dos veces) y caché del contexto comprimida
+[Environment]::SetEnvironmentVariable("OLLAMA_FLASH_ATTENTION", "1", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", "q8_0", "User")
+[Environment]::SetEnvironmentVariable("OLLAMA_VULKAN", "0", "User")
+$env:OLLAMA_FLASH_ATTENTION = "1"; $env:OLLAMA_KV_CACHE_TYPE = "q8_0"; $env:OLLAMA_VULKAN = "0"
 Get-Process | Where-Object { $_.ProcessName -like "ollama*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 2
 $env:OLLAMA_HOST = "0.0.0.0:11434"
 $app = Join-Path (Split-Path $exe) "ollama app.exe"
-if (Test-Path $app) { Start-Process $app } else { Start-Process $exe -ArgumentList "serve" -WindowStyle Hidden }
+# Arranque oculto al iniciar sesión (la app de escritorio de Ollama no siempre levanta el servidor)
+$cmd = "`$env:OLLAMA_HOST='0.0.0.0:11434'; `$env:OLLAMA_FLASH_ATTENTION='1'; `$env:OLLAMA_KV_CACHE_TYPE='q8_0'; `$env:OLLAMA_VULKAN='0'; & '$exe' serve"
+$a = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-WindowStyle Hidden -Command `"$cmd`""
+$t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
+Register-ScheduledTask -TaskName "Ollama para OpoTest" -Action $a -Trigger $t -Settings $s -Force | Out-Null
+Start-ScheduledTask -TaskName "Ollama para OpoTest"
 Start-Sleep 4
 
 Paso "3/5 Cortafuegos: puerto 11434 solo para tus equipos de Tailscale"

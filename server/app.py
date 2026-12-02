@@ -414,7 +414,7 @@ def notif_list(req, body):
     return {"items": db.q("SELECT * FROM notifications ORDER BY id DESC LIMIT 50")}
 
 
-SETTINGS_KEYS = ["local_llm_url", "local_llm_model", "local_llm_uses", "gemini_model", "gemini_fallback_models", "daily_goal", "daily_new_questions", "daily_gen_hour",
+SETTINGS_KEYS = ["local_llm_url", "local_llm_model", "local_llm_ctx", "local_llm_uses", "gemini_model", "gemini_fallback_models", "daily_goal", "daily_new_questions", "daily_gen_hour",
                  "review_reminder_hour", "goal_reminder_hour", "default_escala", "ai_prefetch_daily", "net_prefetch_daily",
                  "batch_enabled", "batch_max_requests", "batch_model", "batch_net_nightly", "batch_start_hour", "batch_end_hour",
                  "fichas_daily_requests", "sim_questions", "sim_minutes", "target_retention",
@@ -445,7 +445,7 @@ def settings_save(req, body):
             if k in ("daily_goal", "daily_new_questions", "daily_gen_hour", "review_reminder_hour", "goal_reminder_hour",
                      "ai_prefetch_daily", "net_prefetch_daily", "batch_max_requests", "batch_net_nightly",
                      "batch_start_hour", "batch_end_hour", "fichas_daily_requests", "sim_questions", "sim_minutes",
-                     "sp_minutes", "sp_extract_daily", "leyes_daily_requests"):
+                     "sp_minutes", "sp_extract_daily", "leyes_daily_requests", "local_llm_ctx"):
                 v = int(v)
             if k == "target_retention":
                 v = max(0.75, min(0.97, float(v)))
