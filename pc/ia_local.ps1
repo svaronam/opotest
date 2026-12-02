@@ -25,6 +25,7 @@ Paso "2/5 Que escuche también por Tailscale"
 [Environment]::SetEnvironmentVariable("OLLAMA_KV_CACHE_TYPE", "q8_0", "User")
 [Environment]::SetEnvironmentVariable("OLLAMA_VULKAN", "0", "User")
 $env:OLLAMA_FLASH_ATTENTION = "1"; $env:OLLAMA_KV_CACHE_TYPE = "q8_0"; $env:OLLAMA_VULKAN = "0"
+Stop-ScheduledTask -TaskName "Ollama para OpoTest" -ErrorAction SilentlyContinue
 Get-Process | Where-Object { $_.ProcessName -like "ollama*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 2
 $env:OLLAMA_HOST = "0.0.0.0:11434"
@@ -35,6 +36,7 @@ $a = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-WindowStyle H
 $t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
 Register-ScheduledTask -TaskName "Ollama para OpoTest" -Action $a -Trigger $t -Settings $s -Force | Out-Null
+Start-Sleep 3
 Start-ScheduledTask -TaskName "Ollama para OpoTest"
 Start-Sleep 4
 
