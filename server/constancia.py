@@ -19,7 +19,25 @@ CREATE TABLE IF NOT EXISTS vf_answers (
   answered_at TEXT DEFAULT (datetime('now','localtime')), day TEXT DEFAULT (date('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS vf_day ON vf_answers(day);
+-- lo que ya pasó no se borra nunca: al reiniciar estadísticas, los días se guardan aquí
+CREATE TABLE IF NOT EXISTS constancia_archivo (
+  day TEXT PRIMARY KEY, n INTEGER DEFAULT 0, ok INTEGER DEFAULT 0, vf INTEGER DEFAULT 0, vf_ok INTEGER DEFAULT 0
+);
 """
+
+
+def archive(c=None):
+    """Guarda el resumen por día de las respuestas actuales (antes de borrarlas). Se suma a lo ya archivado."""
+    c = c or db.conn()
+    rows = {}
+    for day, n, ok in c.execute("SELECT day, COUNT(*), SUM(is_correct=1) FROM attempts GROUP BY day"):
+        rows.setdefault(day, [0, 0, 0, 0])[:2] = [n, ok or 0]
+    for day, n, ok in c.execute("SELECT day, COUNT(*), SUM(ok) FROM vf_answers GROUP BY day"):
+        rows.setdefault(day, [0, 0, 0, 0])[2:] = [n, ok or 0]
+    c.executemany("""INSERT INTO constancia_archivo(day,n,ok,vf,vf_ok) VALUES(?,?,?,?,?)
+                     ON CONFLICT(day) DO UPDATE SET n=n+excluded.n, ok=ok+excluded.ok, vf=vf+excluded.vf, vf_ok=vf_ok+excluded.vf_ok""",
+                  [(d, *v) for d, v in rows.items() if d])
+    return len(rows)
 
 
 def init():
@@ -32,12 +50,16 @@ def init():
 
 def _per_day(since):
     days = {}
+    for r in db.q("SELECT * FROM constancia_archivo WHERE day>=?", (since,)):
+        days[r["day"]] = {"n": r["n"], "ok": r["ok"], "vf": r["vf"], "vf_ok": r["vf_ok"]}
     for r in db.q("SELECT day, COUNT(*) n, SUM(is_correct=1) ok FROM attempts WHERE day>=? GROUP BY day", (since,)):
-        days[r["day"]] = {"n": r["n"], "ok": r["ok"] or 0, "vf": 0}
+        d = days.setdefault(r["day"], {"n": 0, "ok": 0, "vf": 0, "vf_ok": 0})
+        d["n"] += r["n"]
+        d["ok"] += r["ok"] or 0
     for r in db.q("SELECT day, COUNT(*) n, SUM(ok) ok FROM vf_answers WHERE day>=? GROUP BY day", (since,)):
-        d = days.setdefault(r["day"], {"n": 0, "ok": 0, "vf": 0})
-        d["vf"] = r["n"]
-        d["vf_ok"] = r["ok"] or 0
+        d = days.setdefault(r["day"], {"n": 0, "ok": 0, "vf": 0, "vf_ok": 0})
+        d["vf"] += r["n"]
+        d["vf_ok"] += r["ok"] or 0
     return days
 
 

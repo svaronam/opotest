@@ -317,6 +317,8 @@ def reset_stats(review=True, fichas=False, nuevas=True):
     except Exception as e:
         raise ValueError(f"No se pudo hacer la copia de seguridad previa, así que no se borra nada: {e}")
     c = db.conn()
+    import constancia
+    constancia.archive(c)                     # el calendario de constancia no se pierde nunca
     out = {"backup": name,
            "attempts": c.execute("DELETE FROM attempts").rowcount,
            "tests": c.execute("DELETE FROM tests").rowcount}

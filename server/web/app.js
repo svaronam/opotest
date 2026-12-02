@@ -1128,11 +1128,11 @@ function pctBars(rows, label) {
 function resetStats() {
   const ck = (id, t, sub, on) => `<label class="ckrow"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span><b>${t}</b><br><span class="tiny">${sub}</span></span></label>`;
   modal(`<h2>Reiniciar estadísticas</h2>
-    <p class="small">Siempre se borra: respuestas, tests, simulacros, racha, nota estimada y gráficas.</p>
+    <p class="small">Siempre se borra: respuestas, tests, simulacros, nota estimada y gráficas. El calendario de constancia de Hoy y su racha se conservan siempre.</p>
     ${ck("rs_rev", "Repaso de falladas", "Las falladas dejan de estar en seguimiento", true)}
     ${ck("rs_new", "Preguntas de IA como nuevas", "Las de IA que ya viste vuelven a «Nuevas»", true)}
     ${ck("rs_fic", "Progreso de las fichas", "Las fichas se quedan, pero vuelven a empezar el repaso", false)}
-    <p class="tiny">No se toca: preguntas, correcciones, definiciones, fichas, supuestos ni ajustes. Antes se hace una copia de seguridad que puedes restaurar desde Ajustes → Copias.</p>
+    <p class="tiny">No se toca: calendario de constancia, preguntas, correcciones, definiciones, fichas, supuestos ni ajustes. Antes se hace una copia de seguridad que puedes restaurar desde Ajustes → Copias.</p>
     <label class="field"><span>Escribe REINICIAR para confirmar</span><input id="rs_conf" autocomplete="off" autocapitalize="characters"></label>
     <p class="small err" id="rs_err" hidden></p>
     <button class="btn ko block" id="rs_go">Reiniciar</button>`, (box, close) => {

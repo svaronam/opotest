@@ -82,6 +82,8 @@ with TestClient(app.app) as cli:
     r = check("post", "/api/stats/reset", json={"confirm": "REINICIAR"})
     if r and check("get", "/api/stats")["totals"]["answered"] != 0:
         fails.append("reiniciar estadísticas no ha borrado las respuestas")
+    if r and not any(x["n"] for x in check("get", "/api/constancia")["days"]):
+        fails.append("reiniciar estadísticas ha borrado el calendario de constancia")
 
 if fails:
     print("\nFALLOS:\n" + "\n".join(fails))
