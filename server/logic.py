@@ -169,6 +169,10 @@ def describe_filters(f):
 def public_q(qrow, reveal=False):
     d = {k: qrow.get(k) for k in ("id", "text", "a", "b", "c", "d", "origin", "block", "a1_doc", "a2_doc", "escala",
                                    "is_exam", "year", "is_new", "rating", "law_id", "law_art")}
+    if d.get("law_id"):
+        import leyes
+        law = leyes.BY_ID.get(d["law_id"])
+        d["law_short"] = law[1] if law else None
     d["comments"] = qrow.get("comments") if reveal else None
     if reveal:
         d["correct"] = eff(qrow)

@@ -48,6 +48,33 @@ LAWS = [
 ]
 BY_ID = {x[0]: x for x in LAWS}
 
+_FEM = ("Ley", "LO ", "LOPDGDD", "LCSP", "LSSI", "LPI")
+
+
+def cite(short):
+    """«del RD 1112/2018», «de la Ley 39/2015», «de la Constitución»… para nombrar la norma en el enunciado."""
+    if short == "CE":
+        return "de la Constitución Española"
+    return ("de la " if short.startswith(_FEM) else "del ") + short
+
+
+_ART_RX = re.compile(r"^\s*((?:Según|De acuerdo con|Conforme a|Con arreglo a|En virtud de)\s+(?:lo (?:dispuesto|establecido) en\s+)?(?:el|los)\s+"
+                     r"art(?:ículo|\.)s?\s+[\w.ºª]+(?:\.\d+)?(?:,?\s*(?:apartado|párrafo|letra)\s+[\w.)]+)?)", re.I)
+
+
+def name_law(text, short):
+    """Si el enunciado no dice de qué norma es, se la añade: «Según el artículo 5 del RD 1112/2018, …»."""
+    t = (text or "").strip()
+    if not short:
+        return t
+    core = short.split()[-1] if any(ch.isdigit() for ch in short) else short
+    if core.lower() in t.lower():
+        return t
+    m = _ART_RX.match(t)
+    if m:
+        return t[:m.end()] + " " + cite(short) + t[m.end():]
+    return f"{short}. {t}"
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS laws (
   id TEXT PRIMARY KEY, short TEXT, title TEXT, temarios TEXT, status TEXT DEFAULT 'pendiente',
@@ -73,6 +100,16 @@ def init():
                      ON CONFLICT(id) DO UPDATE SET short=excluded.short, title=excluded.title, temarios=excluded.temarios""",
                   (lid, short, title, ",".join(tems)))
     c.commit()
+    # preguntas antiguas que no decían de qué ley eran
+    fixed = 0
+    for r in c.execute("SELECT id, text, law_id FROM questions WHERE law_id IS NOT NULL").fetchall():
+        law = BY_ID.get(r[2])
+        nt = name_law(r[1], law[1]) if law else r[1]
+        if nt != r[1]:
+            c.execute("UPDATE questions SET text=? WHERE id=?", (nt, r[0]))
+            fixed += 1
+    if fixed:
+        c.commit()
 
 
 # ------------------------------------------------------------------ descarga y troceo
@@ -213,6 +250,7 @@ artículo de la norma «{law['short']} · {law['title']}» (texto consolidado vi
   mayoría, requisito, excepción o enumeración. Nada de preguntas de opinión ni de otros artículos.
 - 4 opciones con UNA sola correcta. Distractores verosímiles: plazos o cifras cercanas, órgano parecido, cambiar
   «hábiles» por «naturales», «podrá» por «deberá», añadir o quitar un elemento de una lista.
+- El enunciado SIEMPRE nombra la norma y el artículo, p. ej. «Según el artículo 5 {cite(law['short'])}, …».
 - "cita": la frase exacta del artículo que justifica la respuesta. "explicacion": 1 frase.
 - Varía la posición de la correcta.
 
@@ -237,7 +275,7 @@ ARTÍCULOS:
         cur = c.execute(
             """INSERT OR IGNORE INTO questions(origin,text,a,b,c,d,correct,comments,explanation,is_exam,escala,a1_doc,a2_doc,
                is_new,law_id,law_art,hash) VALUES('ia',?,?,?,?,?,?,?,?,0,?,?,?,1,?,?,?)""",
-            (p["texto"].strip(), p["a"], p["b"], p["c"], p["d"], p["correcta"], f"Generada por IA · {law['short']}, {art['num'].lower()}",
+            (name_law(p["texto"], law["short"]), p["a"], p["b"], p["c"], p["d"], p["correcta"], f"Generada por IA · {law['short']}, {art['num'].lower()}",
              expl, esc, a1, a2, law["id"], art["num"], h))
         if cur.rowcount:
             saved += 1

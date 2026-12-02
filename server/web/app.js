@@ -402,6 +402,7 @@ route(/^\/t\/(\d+)$/, async (id) => {
     const shown = t.mode === "practica" && it.chosen != null;
     const tags = [
       it.origin === "ia" ? `<span class="tag ia">IA</span>` : "",
+      it.law_short ? `<span class="tag exam">${esc(it.law_short)}${it.law_art ? " · " + esc(it.law_art.toLowerCase().replace("artículo", "art.")) : ""}</span>` : "",
       it.is_exam ? `<span class="tag exam">Examen</span>` : "",
       it.escala ? `<span class="tag">${it.escala}</span>` : "",
       it.a1_doc ? `<span class="tag">${temaLabel(it.a1_doc)}</span>` : "",
