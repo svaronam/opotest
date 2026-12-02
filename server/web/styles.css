@@ -490,3 +490,10 @@ h2.sub { font-size: .95rem; color: var(--ink-2); font-weight: 600; margin: 4px 2
 .vfa { font-size: 1.05rem; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--guide-soft); }
 .vfbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .vfbtns .btn { min-height: 60px; font-size: 1.05rem; }
+/* buscador */
+.busbox { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--line); border-radius: 999px; padding: 0 14px; background: var(--sheet); margin-bottom: 10px; }
+.busbox svg { width: 18px; height: 18px; color: var(--ink-3); flex: none; }
+.busbox input { flex: 1; border: 0; background: none; color: var(--ink); font: inherit; font-size: 1rem; padding: 12px 0; outline: none; min-width: 0; }
+#bussrc { margin-bottom: 6px; }
+#bussrc .bn { color: var(--ink-3); font-weight: 600; }
+.list-item.bx { cursor: default; }

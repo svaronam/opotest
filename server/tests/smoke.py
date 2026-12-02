@@ -74,6 +74,9 @@ with TestClient(app.app) as cli:
         check("post", f"/api/tests/{inf['id']}/finish", json={})
     check("get", "/api/salud")
     check("get", "/api/constancia")
+    b = check("get", "/api/buscar?q=ley%2039")
+    if b and not b["groups"]["preguntas"]["total"]:
+        fails.append("el buscador no encuentra preguntas")
     vf = check("get", "/api/vf")
     if vf and vf["items"]:
         x = vf["items"][0]

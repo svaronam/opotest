@@ -29,6 +29,7 @@ import calidad
 import salud
 import novedades
 import constancia
+import buscador
 import local_ai
 import precarga_local
 import glosario
@@ -427,6 +428,10 @@ def vf_answer(req, body):
     return constancia.answer(int(body["id"]), body.get("shown", ""), body.get("value"))
 
 
+def buscar(req, body):
+    return buscador.search(qp(req, "q", ""), qp(req, "solo") or None, qp(req, "limit", 25, int))
+
+
 def nota_get(req, body):
     return sesion.nota(qp(req, "days", 14, int))
 
@@ -765,6 +770,7 @@ routes = [
     R("/api/calidad", calidad_list),
     R("/api/salud", salud_get),
     R("/api/nota", nota_get),
+    R("/api/buscar", buscar),
     R("/api/constancia", heatmap_get),
     R("/api/vf", vf_batch),
     R("/api/vf/answer", vf_answer, ["POST"]),
@@ -843,6 +849,7 @@ def _startup():
         threading.Thread(target=_scheduler, daemon=True).start()
         prefetch.start()
         precarga_local.start()
+        threading.Thread(target=lambda: buscador.search("ley"), daemon=True).start()   # prepara el buscador
 
 
 import contextlib

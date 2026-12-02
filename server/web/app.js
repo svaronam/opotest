@@ -50,7 +50,8 @@ function topbar(title, { back = false, right = "" } = {}) {
   const h = location.hash;
   const busy = /^#\/(t|sp)\/\d+/.test(h) || /^#\/test\/(repaso|nuevas|rapido|5min|infinito)$/.test(h) || h === "#/vf" || h.startsWith("#/ajustes");
   const gear = busy || right.includes('href="#/ajustes"') ? "" : `<a class="iconbtn" href="#/ajustes" aria-label="Ajustes">${ICON.gear}</a>`;
-  const r = right || gear ? `<span class="topr">${right}${gear}</span>` : "";
+  const srch = busy || h.startsWith("#/buscar") ? "" : `<a class="iconbtn" href="#/buscar" aria-label="Buscar">${ICON.search}</a>`;
+  const r = right || gear || srch ? `<span class="topr">${srch}${right}${gear}</span>` : "";
   return `<header class="top">${back ? `<button class="back" aria-label="Volver" onclick="goBack()">‹</button>` : ""}<h1>${esc(title)}</h1>${r}</header>`;
 }
 const loading = () => `<div class="empty"><span class="spinner"></span></div>`;
@@ -59,6 +60,7 @@ const pctClass = (p) => (p == null ? "" : p >= 70 ? "" : p >= 50 ? "mid" : "low"
 const fmtDate = (s) => { if (!s) return ""; const d = new Date(s.replace(" ", "T")); return d.toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + " " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }); };
 const temaLabel = (id) => !id ? "" : id.startsWith("SP-") ? "Supuestos" : id.startsWith("A1-") ? "A1 · tema " + parseInt(id.slice(3)) : "A2 · " + id.slice(3).replace("-", " tema ").replace(/ tema 0/, " tema ");
 const ICON = {
+  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
   gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`,
   book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 5c3-1 6-1 10 1 4-2 7-2 10-1v14c-3-1-6-1-10 1-4-2-7-2-10-1z"/><path d="M12 6v14"/></svg>`,
   web: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>`,
@@ -241,6 +243,43 @@ function wireHeat(c) {
     document.getElementById("hinfo").innerHTML = `${f[0].toUpperCase() + f.slice(1)}: ${parts.join(" · ") || "sin actividad"}${x.n + x.vf >= c.goal ? " · mínimo cumplido" : ""}`;
   };
 }
+
+/* ------------------------------------------------------------------ buscador global */
+const BUS_SRC = [["", "Todo"], ["preguntas", "Preguntas"], ["fichas", "Fichas"], ["definiciones", "Definiciones"], ["leyes", "Leyes"], ["temario", "Temario"]];
+let busState = { q: "", solo: "" };
+route(/^\/buscar$/, async () => {
+  $app.innerHTML = topbar("Buscar", { back: true }) + `<main>
+    <div class="busbox">${ICON.search}<input id="busq" type="search" placeholder="silencio administrativo, ENS, RPO…" autocomplete="off" value="${esc(busState.q)}"></div>
+    <div class="chips" id="bussrc">${BUS_SRC.map(([k, t]) => `<button class="chip" data-s="${k}" aria-pressed="${busState.solo === k}">${t}<span class="bn" data-n="${k}"></span></button>`).join("")}</div>
+    <div id="busres"><p class="small muted">Busca a la vez en preguntas, fichas, definiciones, artículos de leyes y temario. Sin tildes ni mayúsculas, con las palabras en cualquier orden.</p></div>
+  </main>`;
+  const inp = $app.querySelector("#busq"), res = $app.querySelector("#busres");
+  let timer = null, seq = 0;
+  const NAMES = { preguntas: "Preguntas", fichas: "Fichas", definiciones: "Definiciones", leyes: "Artículos de leyes", temario: "Temario" };
+  const item = (src, x) => {
+    if (src === "preguntas") return `<a class="list-item" href="#/q/${x.id}"><div class="small">${hl(x.title)}</div>${x.snip ? `<div class="small muted">${hl(x.snip)}</div>` : ""}<div class="tiny">${[x.escala, x.tema && temaLabel(x.tema), x.ia && "IA"].filter(Boolean).join(" · ")}</div></a>`;
+    if (src === "fichas") return `<div class="list-item bx"><div class="small"><b>${hl(x.title)}</b></div><div class="small muted">${hl(x.snip)}</div><div class="tiny">${x.tema ? temaLabel(x.tema) : ""}${x.qid ? ` · <a href="#/q/${x.qid}">pregunta original</a>` : ""}</div></div>`;
+    if (src === "definiciones") return `<div class="list-item bx"><div class="small"><b>${esc(x.title)}</b></div><div class="small">${hl(x.snip)}</div>${x.ejemplo ? `<div class="tiny">Ejemplo: ${esc(x.ejemplo)}</div>` : ""}</div>`;
+    if (src === "leyes") return `<a class="list-item" href="#/ley/${encodeURIComponent(x.law_id)}/${encodeURIComponent(x.num)}"><div class="small"><b>${esc(x.title)}</b></div><div class="small muted">${hl(x.snip)}</div></a>`;
+    return `<a class="list-item" href="${jumpHref(x.doc, x.page, x.snip)}"><div class="small"><b>${esc(x.title)}</b></div><div class="small muted">${hl(x.snip)}</div></a>`;
+  };
+  const run = async () => {
+    const q = inp.value.trim(); busState.q = q;
+    if (q.length < 2) { res.innerHTML = ""; $app.querySelectorAll(".bn").forEach((b) => (b.textContent = "")); return; }
+    const my = ++seq;
+    res.innerHTML = `<div class="empty"><span class="spinner"></span></div>`;
+    let r; try { r = await api("/buscar?q=" + encodeURIComponent(q) + (busState.solo ? "&solo=" + busState.solo : "")); } catch (e) { if (my === seq) res.innerHTML = `<p class="small err">${esc(e.message)}</p>`; return; }
+    if (my !== seq) return;
+    $app.querySelectorAll(".bn").forEach((b) => { const g = r.groups[b.dataset.n]; b.textContent = b.dataset.n === "" ? (r.total ? " " + r.total : "") : g ? " " + g.total : ""; });
+    const groups = Object.entries(r.groups).filter(([, g]) => g.items.length);
+    res.innerHTML = groups.length ? groups.map(([src, g]) => `<section><h2 class="sub">${NAMES[src]} <span class="tiny">${g.total > g.items.length ? `${g.items.length} de ${g.total}` : g.total}</span></h2><div class="sheet">${g.items.map((x) => item(src, x)).join("")}</div></section>`).join("")
+      : `<div class="empty">Nada con «${esc(q)}». Prueba con menos palabras.</div>`;
+  };
+  inp.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 350); };
+  $app.querySelector("#bussrc").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; busState.solo = b.dataset.s; $app.querySelectorAll("#bussrc .chip").forEach((x) => x.setAttribute("aria-pressed", x === b)); run(); };
+  if (busState.q) run();
+  setTimeout(() => inp.focus(), 50);
+});
 
 /* ------------------------------------------------------------------ verdadero o falso */
 route(/^\/vf$/, async () => {
