@@ -22,6 +22,7 @@ import sources
 import gemini
 import prefetch
 import extras
+import local_ai
 import glosario
 import leyes
 import supuestos
@@ -280,6 +281,14 @@ def glossary(req, body):
     return glosario.explain(body.get("term", ""), body.get("context", ""))
 
 
+def local_status(req, body):
+    return local_ai.status()
+
+
+def local_test(req, body):
+    return local_ai.test()
+
+
 def fichas_generate(req, body):
     if not db.load_config().get("gemini_api_key"):
         raise ValueError("Configura primero la API key de Gemini")
@@ -384,7 +393,7 @@ def notif_list(req, body):
     return {"items": db.q("SELECT * FROM notifications ORDER BY id DESC LIMIT 50")}
 
 
-SETTINGS_KEYS = ["gemini_model", "gemini_fallback_models", "daily_goal", "daily_new_questions", "daily_gen_hour",
+SETTINGS_KEYS = ["local_llm_url", "local_llm_model", "local_llm_uses", "gemini_model", "gemini_fallback_models", "daily_goal", "daily_new_questions", "daily_gen_hour",
                  "review_reminder_hour", "goal_reminder_hour", "default_escala", "ai_prefetch_daily", "net_prefetch_daily",
                  "batch_enabled", "batch_max_requests", "batch_model", "batch_net_nightly", "batch_start_hour", "batch_end_hour",
                  "fichas_daily_requests", "sim_questions", "sim_minutes", "target_retention",
@@ -421,6 +430,10 @@ def settings_save(req, body):
                 v = max(0.75, min(0.97, float(v)))
             if k == "batch_enabled":
                 v = v in (True, "1", "true", "si", "sí", 1)
+            if k == "local_llm_uses" and isinstance(v, str):
+                v = [x.strip() for x in v.split(",") if x.strip()]
+            if k == "local_llm_url":
+                local_ai._state["checked"] = 0
             if k == "gemini_fallback_models" and isinstance(v, str):
                 v = [x.strip() for x in v.split(",") if x.strip()]
             cfg[k] = v
@@ -500,6 +513,7 @@ def diag(req, body):
     out["night"] = prefetch.night_status()
     out["ocr"] = db.q1("SELECT SUM(status IN ('ocr','procesando')) working, SUM(status='ok') ok, COUNT(*) n FROM docs")
     t = time.time(); db.scalar("SELECT COUNT(*) FROM pages_fts WHERE pages_fts MATCH 'datos'"); out["db_ms"] = int((time.time() - t) * 1000)
+    out["local"] = local_ai.status()
     return out
 
 
@@ -536,6 +550,8 @@ routes = [
     R("/api/mapa", mapa),
     R("/api/widget", widget_data),
     R("/api/fichas", fichas_list),
+    R("/api/local", local_status),
+    R("/api/local/test", local_test, ["POST"]),
     R("/api/glosario", glossary, ["POST"]),
     R("/api/questions/{qid:int}/esquema", q_esquema, ["POST"]),
     R("/api/sp", sp_overview),

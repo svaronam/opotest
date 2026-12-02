@@ -101,6 +101,12 @@ def usage_today():
 def quota_ok_for_background():
     """¿Conviene gastar cuota en algo no pedido (precarga)? No si el modelo principal está bloqueado o hubo 429 hace poco."""
     cfg = db.load_config()
+    try:
+        import local_ai
+        if cfg.get("local_llm_uses") and local_ai.available(cfg):
+            return True                # el PC está encendido: lo de fondo puede ir a la IA local
+    except Exception:
+        pass
     pool = _background_models(cfg)
     blocked = blocked_models()
     if all(m in blocked for m in pool):
@@ -247,6 +253,16 @@ def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192,
     thinking: 'minimal' | 'low' | 'medium' | None. Menos razonamiento = respuesta más rápida.
     background: petición no pedida por ti (generación, precarga): va espaciada y no reintenta agresivamente."""
     cfg = db.load_config()
+    import local_ai
+    if local_ai.wants(kind, cfg, images):          # IA de tu PC si está encendido; si falla, se sigue con Gemini
+        t0 = time.time()
+        try:
+            out = local_ai.generate(prompt, schema=schema, temperature=temperature, max_tokens=max_tokens,
+                                    timeout=max(60, call_timeout or 180), system=system)
+            _log(kind, "local:" + str(cfg.get("local_llm_model")), time.time() - t0, True)
+            return out
+        except Exception as e:
+            _log(kind, "local:" + str(cfg.get("local_llm_model")), time.time() - t0, False, f"falló, se usa Gemini ({e})")
     key = (cfg.get("gemini_api_key") or "").strip()
     if not key:
         raise GeminiError("Falta la API key de Gemini (Ajustes → IA).")

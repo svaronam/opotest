@@ -1231,6 +1231,15 @@ route(/^\/ajustes$/, async () => {
       <label class="field"><span>Modelos de reserva (separados por comas)</span><input type="text" data-k="gemini_fallback_models" value="${esc((s.gemini_fallback_models || []).join(", "))}"></label>
       <div class="row"><button class="btn quiet grow" id="tai">Probar la IA</button></div><p class="small" id="taist"></p>
     </section>
+    <section class="sheet"><h2>IA local en tu PC (gratis)</h2>
+      <p class="small muted">Con Ollama en tu portátil, la Raspberry le manda por Tailscale lo que elijas aquí. Si el PC está apagado o falla, se usa Gemini como siempre. Prepáralo con <b>pc\\ia_local.ps1</b>.</p>
+      <label class="field"><span>Dirección del PC (IP de Tailscale)</span><input type="text" data-k="local_llm_url" value="${esc(s.local_llm_url || "")}" placeholder="http://100.x.y.z:11434"></label>
+      <label class="field"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
+      <div class="field"><span>Usar la IA local para</span><div class="chips" id="luses">${[["glosario", "«¿Qué es?»"], ["explicaciones", "Explicaciones, esquemas y precarga"], ["fichas", "Fichas"], ["preguntas", "Preguntas nuevas y de leyes"], ["supuestos", "Catálogo y supuestos nuevos"]].map(([k, t]) => `<label class="chip"><input type="checkbox" value="${k}" ${(s.local_llm_uses || []).includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
+      <input type="hidden" data-k="local_llm_uses" id="lusesv" value="${esc((s.local_llm_uses || []).join(","))}">
+      <p class="tiny">La corrección de supuestos (con tus fotos) sigue siempre en Gemini.</p>
+      <div class="row"><button class="btn quiet grow" id="tloc">Probar el PC</button></div><p class="small" id="tlocst"></p>
+    </section>
     <section class="sheet"><h2>Búsqueda en Internet (Tavily)</h2>
       <p class="small muted">Sin clave, la app busca en DuckDuckGo y Wikipedia, pero DuckDuckGo bloquea a ratos las búsquedas automáticas. Con una clave gratuita de Tavily (app.tavily.com, 1.000 búsquedas al mes y sin tarjeta) las búsquedas son estables y se pueden precargar.</p>
       <label class="field"><span>Clave de Tavily ${s.tavily_key_set ? `(guardada, acaba en ${esc(s.tavily_key_hint)} · ${s.tavily_used} usadas este mes)` : "(sin configurar)"}</span><input type="password" id="tkey" placeholder="${s.tavily_key_set ? "Déjala vacía para mantenerla; «-» para borrarla" : "tvly-…"}" autocomplete="off"></label>
@@ -1248,6 +1257,17 @@ route(/^\/ajustes$/, async () => {
     const key = $app.querySelector("#key").value.trim(); if (key) body.gemini_api_key = key;
     const tkey = $app.querySelector("#tkey").value.trim(); if (tkey) body.tavily_api_key = tkey;
     try { await api("/settings", { body }); toast("Cambios guardados"); render(); } catch (e) { toast(e.message); }
+  };
+  const lu = $app.querySelector("#luses");
+  lu.onchange = () => { $app.querySelector("#lusesv").value = [...lu.querySelectorAll("input:checked")].map((i) => i.value).join(","); };
+  $app.querySelector("#tloc").onclick = async () => {
+    const st = $app.querySelector("#tlocst"); st.innerHTML = `<span class="spinner"></span> Probando (la primera vez carga el modelo y tarda más)…`;
+    try {
+      const body = {}; $app.querySelectorAll('[data-k^="local_llm"]').forEach((el) => (body[el.dataset.k] = el.value));
+      await api("/settings", { body });
+      const r = await api("/local/test", { body: {}, timeout: 150000 });
+      st.innerHTML = `Funciona con <b>${esc(r.model)}</b> en ${String(r.secs).replace(".", ",")} s: «${esc(r.answer)}»`;
+    } catch (e) { st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
   $app.querySelector("#tai").onclick = async () => {
     const st = $app.querySelector("#taist"); st.innerHTML = `<span class="spinner"></span>`;
@@ -1272,6 +1292,7 @@ route(/^\/ajustes$/, async () => {
         ${d.night ? `<p style="margin-top:6px"><b>Banco precargado:</b> IA ${d.night.ia_ready.toLocaleString("es-ES")} de ${d.night.ia_total.toLocaleString("es-ES")} (${Math.round(100 * d.night.ia_ready / d.night.ia_total)}%) · Internet ${d.night.net_ready.toLocaleString("es-ES")} de ${d.night.net_total.toLocaleString("es-ES")} (${Math.round(100 * d.night.net_ready / d.night.net_total)}%)</p>
           <p class="tiny">Lote nocturno ${d.night.enabled ? `activado (${d.night.hours}, modelo ${esc(d.night.model)})` : "desactivado"}${d.night.avg_per_night ? ` · media ${d.night.avg_per_night} por noche · faltan unos ${d.night.days_left} días` : " · aún sin noches completadas"}</p>` : ""}
         ${d.search ? `<p style="margin-top:6px"><b>Búsqueda en Internet:</b> Tavily ${d.search.tavily_key ? `${d.search.tavily_month} consultas este mes` : "sin clave"}${["tavily", "duckduckgo", "wikipedia"].filter((e) => d.search[e].paused_until).map((e) => ` · <span class="err">${e} en pausa hasta las ${d.search[e].paused_until} (${esc(d.search[e].why)})</span>`).join("")}</p>` : ""}
+        ${d.local && d.local.configured ? `<p style="margin-top:6px"><b>IA local (${esc(d.local.model || "")}):</b> ${d.local.ok ? `PC conectado · ${d.local.today} peticiones hoy${d.local.failed ? `, ${d.local.failed} fallidas` : ""}` : `<span class="err">${esc(d.local.why)}</span> · se usa Gemini`}</p>` : ""}
         <p style="margin-top:6px"><b>Peticiones a Gemini hoy:</b> ${Object.entries(d.usage || {}).filter(([k]) => !k.startsWith("_")).map(([k, v]) => `${esc(k)}: ${v}`).join(" · ") || "ninguna"}
           ${Object.entries(d.usage || {}).filter(([k]) => k.startsWith("_")).map(([k, v]) => `<span class="tiny">(${esc(k.slice(1))}: ${v})</span>`).join(" ")}</p>
         ${Object.keys(d.blocked || {}).length ? Object.entries(d.blocked).map(([m, b]) => `<p class="err tiny">${esc(m)}: ${esc(b.why)} — vuelve a las ${b.until}</p>`).join("") : ""}

@@ -15,6 +15,9 @@ DEFAULT_CONFIG = {
     "gemini_api_key": "",
     "gemini_model": "gemini-3.8-flash",
     "gemini_fallback_models": ["gemini-3.6-flash", "gemini-3.5-flash-lite"],
+    "local_llm_url": "",
+    "local_llm_model": "qwen2.5:14b",
+    "local_llm_uses": ["glosario", "explicaciones", "fichas"],
     "daily_goal": 50,             # mínimo diario de preguntas
     "daily_new_questions": 20,    # preguntas nuevas generadas cada día
     "ai_prefetch_daily": 15,      # explicaciones de IA preparadas por adelantado al día

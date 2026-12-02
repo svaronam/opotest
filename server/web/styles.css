@@ -382,3 +382,5 @@ figure.diagram figcaption { font-size: .82rem; font-weight: 700; color: var(--in
 .glpop { position: fixed; z-index: 61; background: var(--sheet); color: var(--ink); border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); max-height: 60vh; overflow: auto; }
 .glpop .x { border: 0; background: none; color: var(--ink-2); font-size: 1.3rem; cursor: pointer; line-height: 1; }
 .glpop p { margin: 6px 0 0; }
+label.chip { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+label.chip:has(input:checked) { border-color: var(--ink); font-weight: 700; }
