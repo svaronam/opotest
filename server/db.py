@@ -15,6 +15,8 @@ DEFAULT_CONFIG = {
     "gemini_api_key": "",
     "gemini_model": "gemini-3.8-flash",
     "gemini_fallback_models": ["gemini-3.6-flash", "gemini-3.5-flash-lite"],
+    "blocked_escalas": [],
+    "local_precarga": True,
     "local_llm_url": "",
     "local_llm_model": "qwen2.5:14b",
     "local_llm_uses": ["glosario", "explicaciones", "fichas"],
@@ -201,6 +203,8 @@ def init():
     leyes.init()
     import glosario
     glosario.init()
+    import logic
+    logic.apply_blocks()
 
 
 def q(sql, args=()):

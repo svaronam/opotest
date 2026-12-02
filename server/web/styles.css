@@ -384,3 +384,26 @@ figure.diagram figcaption { font-size: .82rem; font-weight: 700; color: var(--in
 .glpop p { margin: 6px 0 0; }
 label.chip { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 label.chip:has(input:checked) { border-color: var(--ink); font-weight: 700; }
+
+/* ---- términos subrayados en rosa */
+.glt { text-decoration: underline; text-decoration-color: var(--guide); text-decoration-thickness: 2px; text-underline-offset: 3px; cursor: pointer; border-radius: 4px; }
+.glt.on { background: var(--guide-soft); }
+.glbox { background: var(--sheet); border: 1.5px solid var(--guide); border-radius: var(--r-md); padding: 10px 12px; margin: 8px 0 4px; }
+.glbox.underopt { margin: -2px 0 6px; }
+.glbox .x { border: 0; background: none; color: var(--ink-2); font-size: 1.3rem; cursor: pointer; line-height: 1; }
+.glbox p { margin: 4px 0 0; }
+.opt[aria-disabled="true"] { cursor: default; }
+.opt:focus-visible { outline: 2px solid var(--guide); outline-offset: 2px; }
+
+/* ---- estado de la IA y escalas */
+.iabar { margin-top: 14px; }
+.iabar .row { align-items: baseline; }
+.iabar .meter { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.iabar .meter i { display: block; height: 100%; background: var(--guide); border-radius: 999px; transition: width .6s; }
+.iabar.done .meter i { background: var(--ok); }
+.pcdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); margin-right: 6px; }
+.pcdot.on { background: var(--ok); } .pcdot.off { background: var(--ko); } .pcdot.pause { background: var(--mark); }
+.chip.locked { opacity: .35; cursor: not-allowed; text-decoration: line-through; }
+.esc-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.esc-row:last-child { border-bottom: 0; }
+.esc-row.off { opacity: .45; }

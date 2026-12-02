@@ -82,7 +82,7 @@ def weak_topics(k=6, temario=None):
 def quick_test(n=10, title="5 minutos"):
     """Mezcla: falladas que tocan hoy + preguntas de los temas más débiles u olvidados."""
     ids = [r["question_id"] for r in db.q(
-        "SELECT question_id FROM review WHERE mastered=0 AND due<=? ORDER BY due, stability LIMIT ?", (logic.today(), max(2, n * 4 // 10)))]
+        "SELECT question_id FROM review WHERE mastered=0 AND due<=? AND question_id IN (SELECT id FROM questions WHERE disabled=0) ORDER BY due, stability LIMIT ?", (logic.today(), max(2, n * 4 // 10)))]
     temario = _temario_for()
     col = "a1_doc" if temario == "A1" else "a2_doc"
     topics = weak_topics(8, temario)

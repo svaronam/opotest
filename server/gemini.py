@@ -247,13 +247,21 @@ def _fmt_until(ts):
 # ------------------------------------------------------------------ llamada principal
 
 def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192, quick=False, thinking=None,
-             budget=None, call_timeout=None, kind="otro", background=False, models=None, images=None):
+             budget=None, call_timeout=None, kind="otro", background=False, models=None, images=None, local_only=False):
     """Devuelve el texto (o el JSON ya parseado si se pasa schema).
     quick: un intento por modelo y espera corta (prueba de Ajustes).
     thinking: 'minimal' | 'low' | 'medium' | None. Menos razonamiento = respuesta más rápida.
     background: petición no pedida por ti (generación, precarga): va espaciada y no reintenta agresivamente."""
     cfg = db.load_config()
     import local_ai
+    if local_only:                                  # precarga del portátil: nunca gasta cuota de Gemini
+        if not local_ai.available(cfg):
+            raise GeminiError("El PC no está disponible")
+        t0 = time.time()
+        out = local_ai.generate(prompt, schema=schema, temperature=temperature, max_tokens=max_tokens,
+                                timeout=max(90, call_timeout or 180), system=system)
+        _log(kind, "local:" + str(cfg.get("local_llm_model")), time.time() - t0, True)
+        return out
     if local_ai.wants(kind, cfg, images):          # IA de tu PC si está encendido; si falla, se sigue con Gemini
         t0 = time.time()
         try:

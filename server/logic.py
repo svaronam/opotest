@@ -122,7 +122,7 @@ def create_test(kind="normal", n=20, mode="practica", filters=None, title=None, 
     if question_ids is None:
         if kind == "repaso":
             ids = [r["question_id"] for r in db.q(
-                "SELECT question_id FROM review WHERE mastered=0 AND due<=? ORDER BY due, stability LIMIT ?", (today(), n))]
+                "SELECT question_id FROM review WHERE mastered=0 AND due<=? AND question_id IN (SELECT id FROM questions WHERE disabled=0) ORDER BY due, stability LIMIT ?", (today(), n))]
             title = title or "Repaso de falladas"
         elif kind == "nuevas":
             ids = [r["id"] for r in db.q("SELECT id FROM questions WHERE is_new=1 AND disabled=0 ORDER BY id LIMIT ?", (n,))]
@@ -176,6 +176,11 @@ def public_q(qrow, reveal=False):
         d["overridden"] = bool(qrow.get("correct_override"))
         d["explanation"] = qrow.get("explanation")
         d["exams"] = qrow.get("exams")
+    try:
+        import glosario
+        d["gl"] = glosario.annotate(d)
+    except Exception:
+        d["gl"] = {}
     return d
 
 
@@ -378,8 +383,8 @@ def home():
         "today": t,
         "answered": r["n"] or 0, "correct": r["ok"] or 0, "goal": goal,
         "today_seq": "".join(str(x["is_correct"]) for x in db.q("SELECT is_correct FROM attempts WHERE day=? ORDER BY id LIMIT 200", (t,))),
-        "review_due": db.scalar("SELECT COUNT(*) FROM review WHERE mastered=0 AND due<=?", (t,)),
-        "review_total": db.scalar("SELECT COUNT(*) FROM review WHERE mastered=0"),
+        "review_due": db.scalar("SELECT COUNT(*) FROM review WHERE mastered=0 AND due<=? AND question_id IN (SELECT id FROM questions WHERE disabled=0)", (t,)),
+        "review_total": db.scalar("SELECT COUNT(*) FROM review WHERE mastered=0 AND question_id IN (SELECT id FROM questions WHERE disabled=0)"),
         "new_questions": db.scalar("SELECT COUNT(*) FROM questions WHERE is_new=1 AND disabled=0"),
         "streak": streak(goal),
         "total_questions": db.scalar("SELECT COUNT(*) FROM questions WHERE disabled=0"),
@@ -805,7 +810,7 @@ def scheduler_tick(now=None):
             start_generation(n, {}, "diario")
     if now.hour >= int(cfg.get("review_reminder_hour", 9)) and db.kv_get("rev_day") != t:
         db.kv_set("rev_day", t)
-        due = db.scalar("SELECT COUNT(*) FROM review WHERE mastered=0 AND due<=?", (t,))
+        due = db.scalar("SELECT COUNT(*) FROM review WHERE mastered=0 AND due<=? AND question_id IN (SELECT id FROM questions WHERE disabled=0)", (t,))
         if due:
             notify("repaso", f"Tienes {due} falladas por repasar", "Repásalas hoy para que no se te olviden.", "#/test/repaso")
     if now.hour >= int(cfg.get("goal_reminder_hour", 20)) and db.kv_get("goal_day") != t:
@@ -814,3 +819,39 @@ def scheduler_tick(now=None):
         done = db.scalar("SELECT COUNT(*) FROM attempts WHERE day=?", (t,)) or 0
         if done < goal:
             notify("objetivo", f"Te faltan {goal - done} preguntas", f"Llevas {done} de {goal} del mínimo diario.", "#/")
+
+
+# ------------------------------------------------------------------ bloquear escalas (A1 / A2 / C1) de golpe
+# Las preguntas de una escala bloqueada se marcan disabled=2 (las ocultadas a mano son disabled=1), así quedan fuera
+# de todos los tests, repasos y contadores sin tocar cada consulta.
+
+def blocked_escalas():
+    return [e for e in (db.load_config().get("blocked_escalas") or []) if e in ("A1", "A2", "C1")]
+
+
+def apply_blocks():
+    bl = blocked_escalas()
+    c = db.conn()
+    c.execute("UPDATE questions SET disabled=0 WHERE disabled=2")
+    if bl:
+        c.execute(f"UPDATE questions SET disabled=2 WHERE disabled=0 AND escala IN ({','.join('?' * len(bl))})", bl)
+    c.commit()
+
+
+def set_block(escala, blocked):
+    if escala not in ("A1", "A2", "C1"):
+        raise ValueError("Escala no válida")
+    cfg = db.load_config()
+    bl = set(cfg.get("blocked_escalas") or [])
+    (bl.add if blocked else bl.discard)(escala)
+    if len(bl) >= 3:
+        raise ValueError("No puedes bloquear todas las escalas")
+    cfg["blocked_escalas"] = sorted(bl)
+    db.save_config(cfg)
+    apply_blocks()
+    return escala_counts()
+
+
+def escala_counts():
+    rows = db.q("SELECT escala, SUM(disabled=0) activas, SUM(disabled=2) bloqueadas FROM questions WHERE escala IN ('A1','A2','C1') GROUP BY escala")
+    return {"blocked": blocked_escalas(), "counts": {r["escala"]: {"activas": r["activas"] or 0, "bloqueadas": r["bloqueadas"] or 0} for r in rows}}

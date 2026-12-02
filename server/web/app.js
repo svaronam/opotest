@@ -166,6 +166,7 @@ route(/^\/$/, async () => {
     </section>
     <section class="row wrap"><a class="btn ghost grow" href="#/simulacro">Simulacro GSI</a><a class="btn ghost grow" href="#/supuesto">Supuesto práctico</a></section>
     <section class="row wrap"><a class="btn ghost grow" href="#/leyes">Leyes por artículos</a><a class="btn ghost grow" href="#/mapa">Mapa de temas</a></section>
+    <section class="row wrap"><a class="btn quiet grow" href="#/estado-ia">Estado de la IA</a></section>
     ${!d.ai_ready ? `<section class="sheet"><h3>Activa la IA</h3><p class="small muted">Para generar preguntas nuevas y explicaciones, añade tu API key de Gemini.</p><a class="btn small" href="#/ajustes">Ir a ajustes</a></section>` : ""}
     ${tem.work || tem.nopdf ? `<section class="small muted">Temario: ${tem.ok} de ${tem.n} documentos indexados${tem.work ? ", leyendo escaneados con OCR" : ""}${tem.nopdf ? `, ${tem.nopdf} sin PDF en la Raspberry` : ""}.</section>` : ""}
     <section class="row"><a class="btn quiet small" href="#/historial">${ICON.hist} Historial</a><span class="grow"></span><span class="tiny">${d.total_questions.toLocaleString("es-ES")} preguntas · ${d.ia_questions} de IA</span></section>
@@ -191,7 +192,9 @@ route(/^\/test\/(repaso|nuevas|rapido|5min)$/, async (kind) => {
 
 route(/^\/test$/, async () => {
   const cfg = Object.assign({}, defaultCfg, LS.get("cfg", {}));
-  const cat = await getCatalog();
+  const [cat, escs] = await Promise.all([getCatalog(), api("/escalas").catch(() => ({ blocked: [] }))]);
+  const locked = escs.blocked || [];
+  cfg.escalas = cfg.escalas.filter((v) => !locked.includes(v));
   const draw = () => {
     const bl = cfg.temario === "A1" ? cat.bloques_a1 : cfg.temario === "A2" ? cat.bloques_a2 : null;
     const blKeys = bl ? Object.keys(bl) : [];
@@ -205,8 +208,8 @@ route(/^\/test$/, async () => {
         ${bl ? `<div><h3>Bloque</h3><div class="chips" data-k="bloques">${blKeys.map((k) => `<button class="chip" data-v="${k}" aria-pressed="${cfg.bloques.includes(k)}" title="${esc(bl[k])}">${cfg.temario === "A2" ? "Bloque " + k : k}</button>`).join("")}</div>
           <p class="tiny" style="margin-top:6px">${cfg.bloques.map((k) => esc(bl[k])).join(" · ") || "Sin elegir: todos los bloques"}</p></div>
         <div><h3>Temas</h3><button class="btn quiet small" id="pick">${temasTxt}</button></div>` : ""}
-        <div><h3>Escala</h3><div class="chips" data-k="escalas">${["A1", "A2", "C1"].map((v) => `<button class="chip" data-v="${v}" aria-pressed="${cfg.escalas.includes(v)}">${v}</button>`).join("")}</div>
-          <p class="tiny" style="margin-top:6px">Según el examen de origen. Sin elegir: todas.</p></div>
+        <div><h3>Escala</h3><div class="chips" data-k="escalas">${["A1", "A2", "C1"].map((v) => locked.includes(v) ? `<button class="chip locked" data-locked="1" aria-disabled="true" title="Bloqueada en Ajustes">${v}</button>` : `<button class="chip" data-v="${v}" aria-pressed="${cfg.escalas.includes(v)}">${v}</button>`).join("")}</div>
+          <p class="tiny" style="margin-top:6px">Según el examen de origen. Sin elegir: todas${locked.length ? ` menos ${locked.join(" y ")}, que tienes bloqueada${locked.length > 1 ? "s" : ""} (desbloquéala en <a href="#/ajustes">Ajustes</a>)` : ""}.</p></div>
         <div><h3>Origen</h3><div class="chips" data-k="origen">${[["todas", "Todas"], ["preparatic", "Banco PreparaTIC"], ["ia", "Generadas IA"]].map(([v, t]) => `<button class="chip" data-v="${v}" aria-pressed="${cfg.origen === v}">${t}</button>`).join("")}</div></div>
         <div>
           <label class="check"><input type="checkbox" data-c="solo_examen" ${cfg.solo_examen ? "checked" : ""}> Solo preguntas de exámenes oficiales</label>
@@ -230,6 +233,7 @@ route(/^\/test$/, async () => {
     const save = () => LS.set("cfg", cfg);
     $app.querySelectorAll(".chips").forEach((g) => g.addEventListener("click", (e) => {
       const b = e.target.closest(".chip"); if (!b) return;
+      if (b.dataset.locked) return toast("Esa escala está bloqueada. Desbloquéala en Ajustes.");
       const k = g.dataset.k, v = b.dataset.v;
       if (Array.isArray(cfg[k])) cfg[k] = cfg[k].includes(v) ? cfg[k].filter((x) => x !== v) : [...cfg[k], v];
       else cfg[k] = v;
@@ -331,12 +335,12 @@ route(/^\/t\/(\d+)$/, async (id) => {
     $app.innerHTML = topbar(t.title || "Test", { back: true, right: `${deadline ? `<span class="clock" id="clock" aria-label="Tiempo restante"></span>` : ""}<button class="btn small quiet" id="nav">${pos + 1}/${t.n}</button>` }) + `<main>
       <div class="progress" aria-hidden="true"><i style="width:${(100 * answered()) / t.n}%"></i></div>
       <div class="qmeta">${tags}</div>
-      <div class="qtext">${esc(it.text)}</div>
+      <div class="qtext">${glText(it.text, (it.gl || {}).text)}</div>
       <div class="opts" role="radiogroup">${L.filter((k) => it[k]).map((k) => {
         let c = "";
         if (shown) { if (k === it.correct) c = "right"; else if (k === it.chosen) c = "wrong"; }
         else if (k === it.chosen) c = "sel";
-        return `<button class="opt ${c}" data-k="${k}" role="radio" aria-checked="${k === it.chosen}" ${shown ? "disabled" : ""}><span class="bub">${k}</span><span class="txt">${esc(it[k])}</span></button>`;
+        return `<div class="opt ${c}" data-k="${k}" role="radio" tabindex="0" aria-checked="${k === it.chosen}" ${shown ? 'aria-disabled="true"' : ""}><span class="bub">${k}</span><span class="txt">${glText(it[k], (it.gl || {})[k])}</span></div>`;
       }).join("")}</div>
       <div id="after">${shown ? afterAnswer(it) : t.mode === "practica" ? "" : `<p class="tiny" style="margin-top:12px">Modo examen: verás las soluciones al corregir. Acierto +1, fallo −1/3, en blanco 0.${it.chosen ? " Toca otra vez tu respuesta para dejarla en blanco." : ""}</p>`}</div>
     </main>
@@ -344,7 +348,11 @@ route(/^\/t\/(\d+)$/, async (id) => {
       <button class="btn quiet" id="prev" ${pos === 0 ? "disabled" : ""} aria-label="Anterior">‹</button>
       ${pos < t.n - 1 ? `<button class="btn grow" id="next">${it.chosen == null ? "Saltar" : "Siguiente"}</button>` : `<button class="btn grow guide" id="fin">${t.mode === "examen" ? "Corregir test" : "Terminar"}</button>`}
     </div></div>`;
-    $app.querySelectorAll(".opt").forEach((b) => b.addEventListener("click", () => choose(b.dataset.k)));
+    $app.querySelectorAll(".opts .opt").forEach((b) => {
+      const go = () => { if (b.getAttribute("aria-disabled") !== "true") choose(b.dataset.k); };
+      b.addEventListener("click", go);
+      b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    });
     $app.querySelector("#prev").onclick = () => { pos--; t0 = Date.now(); draw(); };
     const nx = $app.querySelector("#next"); nx && (nx.onclick = () => { pos++; t0 = Date.now(); draw(); });
     const fn = $app.querySelector("#fin"); fn && (fn.onclick = finish);
@@ -462,6 +470,46 @@ function markPage(text, hlInfo) {
   if (a < 0) return { html: terms(esc(text)), found: false };
   return { html: esc(text.slice(0, a)) + `<mark class="jump" tabindex="-1">${terms(esc(text.slice(a, b)))}</mark>` + esc(text.slice(b)), found: true };
 }
+/* ---- términos con definición: subrayado rosa (el servidor dice dónde aparecen) */
+function glText(s, spans) {
+  s = s || "";
+  if (!spans || !spans.length) return esc(s);
+  let out = "", i = 0;
+  for (const [a, b, k] of [...spans].sort((x, y) => x[0] - y[0])) {
+    if (a < i) continue;
+    out += esc(s.slice(i, a)) + `<span class="glt" data-k="${esc(k)}" role="button" tabindex="0">${esc(s.slice(a, b))}</span>`;
+    i = b;
+  }
+  return out + esc(s.slice(i));
+}
+const glCache = {};
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest && e.target.closest(".glt");
+  if (!t) return;
+  e.preventDefault(); e.stopPropagation();                   // tocar un término no marca la opción
+  const opt = t.closest(".opt");
+  const anchor = opt || t.closest(".qtext");
+  if (!anchor) return;
+  const k = t.dataset.k;
+  const next = anchor.nextElementSibling;
+  if (next && next.classList.contains("glbox")) {
+    const same = next.dataset.k === k;
+    next.remove(); anchor.querySelectorAll(".glt.on").forEach((x) => x.classList.remove("on"));
+    if (same) return;
+  }
+  anchor.querySelectorAll(".glt.on").forEach((x) => x.classList.remove("on"));
+  t.classList.add("on");
+  const box = document.createElement("div");
+  box.className = "glbox" + (opt ? " underopt" : ""); box.dataset.k = k;
+  box.innerHTML = `<div class="row"><b class="grow">${esc(t.textContent)}</b><button class="x" aria-label="Cerrar">×</button></div><div class="glb"><span class="spinner"></span></div>`;
+  anchor.after(box);
+  box.querySelector(".x").onclick = (ev) => { ev.stopPropagation(); box.remove(); t.classList.remove("on"); };
+  try {
+    const r = glCache[k] || (glCache[k] = await api("/glosario/t/" + encodeURIComponent(k)));
+    box.querySelector(".glb").innerHTML = `${r.siglas ? `<p class="tiny">${esc(r.siglas)}</p>` : ""}<p class="small">${esc(r.definicion)}</p>${r.ejemplo ? `<p class="small muted"><b>Ejemplo:</b> ${esc(r.ejemplo)}</p>` : ""}`;
+  } catch (err) { box.querySelector(".glb").innerHTML = `<p class="small err">${esc(err.message)}</p>`; }
+}, true);
+
 /* ---- esquemas visuales (Mermaid en local, con el CDN de reserva) */
 let mermaidP = null, mmN = 0;
 function loadMermaid() {
@@ -668,8 +716,8 @@ route(/^\/q\/(\d+)$/, async (id) => {
     $app.innerHTML = topbar("Pregunta", { back: true }) + `<main>
       <div class="qmeta">${q.origin === "ia" ? `<span class="tag ia">IA</span>` : ""}${q.is_exam ? `<span class="tag exam">Examen</span>` : ""}<span class="tag">${q.escala}</span>
         ${Object.entries(q.titles || {}).map(([k, v]) => `<a class="tag" href="#/tema/${q[k]}">${temaLabel(q[k])}</a>`).join("")}</div>
-      <div class="qtext">${esc(q.text)}</div>
-      <div class="opts">${L.filter((k) => q[k]).map((k) => `<div class="opt ${k === q.correct ? "right" : k === q.chosen ? "wrong" : ""}"><span class="bub">${k}</span><span class="txt">${esc(q[k])}</span></div>`).join("")}</div>
+      <div class="qtext">${glText(q.text, (q.gl || {}).text)}</div>
+      <div class="opts">${L.filter((k) => q[k]).map((k) => `<div class="opt ${k === q.correct ? "right" : k === q.chosen ? "wrong" : ""}"><span class="bub">${k}</span><span class="txt">${glText(q[k], (q.gl || {})[k])}</span></div>`).join("")}</div>
       ${q.explanation ? `<div class="note expl" style="margin-top:12px">${esc(q.explanation)}</div>` : ""}
       ${q.comments ? `<p class="tiny" style="margin-top:8px">Fuente: ${esc(q.comments)}</p>` : ""}
       ${readyLine(q)}
@@ -1197,6 +1245,60 @@ route(/^\/ley\/([^/]+)(?:\/(.+))?$/, async (lid, art) => {
   $app.querySelector("#gen").onclick = async (e) => { e.target.disabled = true; try { const x = await api(`/leyes/${encodeURIComponent(L.id)}/generate`, { body: { n: 8 }, timeout: 150000 }); toast(`${x.created} preguntas nuevas`); } catch (err) { toast(err.message); } e.target.disabled = false; };
 }, "temario");
 
+/* ------------------------------------------------------------------ estado de la IA */
+route(/^\/estado-ia$/, async () => {
+  $app.innerHTML = topbar("Estado de la IA", { back: true }) + loading();
+  const fmtN = (n) => Number(n || 0).toLocaleString("es-ES");
+  const fmtH = (h) => h == null ? "" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${String(Math.round(h * 10) / 10).replace(".", ",")} h` : `${Math.round(h / 24)} días`;
+  const draw = (d) => {
+    const pc = d.pc || {};
+    const state = !pc.configured ? ["", "Sin configurar: pon la dirección de tu PC en Ajustes → IA local"]
+      : d.paused ? ["pause", "En pausa"] : pc.ok ? ["on", d.job ? `Trabajando: ${d.job}` : "Conectado"] : ["off", `Sin conexión (${pc.why || "PC apagado"}). Se usa Gemini.`];
+    const nq = d.new_questions || {};
+    const today = nq.today ?? 0, goal = nq.goal || 0;
+    $app.innerHTML = topbar("Estado de la IA", { back: true }) + `<main>
+      <section class="sheet">
+        <div class="row"><span class="grow"><span class="pcdot ${state[0]}"></span><b>Portátil · ${esc(pc.model || "IA local")}</b></span>
+          ${pc.configured ? `<button class="btn small ${d.paused ? "" : "quiet"}" id="pz">${d.paused ? "Continuar" : "Pausar"}</button>` : `<a class="btn small" href="#/ajustes">Configurar</a>`}</div>
+        <p class="small muted" style="margin-top:6px">${esc(state[1])}${d.errors ? ` · <span class="err">${d.errors} errores seguidos: ${esc(d.last_error)}</span>` : ""}</p>
+        ${pc.configured ? `<p class="tiny">Precarga continua mientras el portátil esté encendido. Hace: ${(d.uses || []).map((u) => ({ glosario: "definiciones", explicaciones: "explicaciones y esquemas", fichas: "fichas", preguntas: "preguntas nuevas", supuestos: "supuestos" })[u] || u).join(", ") || "nada (elige en Ajustes)"}.${pc.ok ? ` ${pc.today} peticiones hoy.` : ""}</p>` : ""}
+      </section>
+      <section class="sheet"><h2>Progreso</h2>
+        ${d.bars.map((b) => `<div class="iabar ${b.pct >= 100 ? "done" : ""}"><div class="row"><span class="grow small"><b>${esc(b.label)}</b></span><b>${String(b.pct).replace(".", ",")} %</b></div>
+          <div class="meter" role="progressbar" aria-valuenow="${b.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, b.pct)}%"></i></div>
+          <p class="tiny">${fmtN(b.done)} de ${fmtN(b.total)} ${b.unit}${b.pct < 100 && b.per_hour ? ` · ${fmtN(b.per_hour)}/h · faltan unas ${fmtH(b.eta_h)}` : b.key === "internet" ? " · usa tus búsquedas de Tavily, no la IA" : ""}</p></div>`).join("")}
+        <div class="iabar ${goal && today >= goal ? "done" : ""}"><div class="row"><span class="grow small"><b>Preguntas nuevas con IA hoy</b></span><b>${today} / ${goal}</b></div>
+          <div class="meter"><i style="width:${goal ? Math.min(100, 100 * today / goal) : 0}%"></i></div>
+          <p class="tiny">${fmtN(nq.total_ia)} generadas en total${nq.pending ? ` · ${nq.pending} pendientes de hoy` : ""}</p></div>
+        <p class="tiny" style="margin-top:12px">${fmtN(d.glossary_terms)} términos con definición (los verás subrayados en rosa) · ${fmtN(d.fichas.total)} fichas${d.fichas.pending ? `, ${d.fichas.pending} falladas sin ficha` : ""}${d.blocked.length ? ` · sin contar ${d.blocked.join(" y ")} (bloqueada${d.blocked.length > 1 ? "s" : ""})` : ""}.</p>
+      </section>
+      <section class="sheet"><h2>Escalas</h2><div id="escs"><span class="spinner"></span></div>
+        <p class="tiny">Una escala bloqueada no sale en tests, repasos ni contadores, y la precarga se la salta. Tus respuestas y estadísticas no se borran.</p></section>
+    </main>`;
+    const pz = $app.querySelector("#pz");
+    pz && (pz.onclick = async () => { pz.disabled = true; try { draw(await api("/ia/pausa", { body: { paused: !d.paused } })); } catch (e) { toast(e.message); pz.disabled = false; } });
+    drawEscalas($app.querySelector("#escs"));
+  };
+  draw(await api("/ia/estado"));
+  const t = setInterval(async () => {
+    if (location.hash !== "#/estado-ia") return clearInterval(t);
+    try { const d = await api("/ia/estado"); if (location.hash === "#/estado-ia" && !document.querySelector(".sheetmodal")) draw(d); } catch (e) {}
+  }, 8000);
+}, "home");
+
+async function drawEscalas(el) {
+  const r = await api("/escalas");
+  const names = { A1: "A1 · CSSTIC", A2: "A2 · GSI", C1: "C1 · TAI" };
+  el.innerHTML = ["A1", "A2", "C1"].map((e) => { const c = (r.counts || {})[e] || {}; const off = r.blocked.includes(e);
+    return `<div class="esc-row ${off ? "off" : ""}"><span class="grow"><b>${names[e]}</b><span class="tiny"> · ${Number((c.activas || 0) + (c.bloqueadas || 0)).toLocaleString("es-ES")} preguntas</span></span>
+      <button class="btn small ${off ? "" : "quiet"}" data-e="${e}" data-b="${off ? 0 : 1}">${off ? "Desbloquear" : "Bloquear"}</button></div>`; }).join("");
+  el.querySelectorAll("[data-e]").forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await api("/escalas", { body: { escala: b.dataset.e, blocked: b.dataset.b === "1" } }); toast(b.dataset.b === "1" ? `${b.dataset.e} bloqueada` : `${b.dataset.e} desbloqueada`); drawEscalas(el); }
+    catch (e) { toast(e.message); b.disabled = false; }
+  });
+}
+
 /* ------------------------------------------------------------------ ajustes */
 route(/^\/ajustes$/, async () => {
   $app.innerHTML = topbar("Ajustes", { back: true }) + loading();
@@ -1210,6 +1312,7 @@ route(/^\/ajustes$/, async () => {
       <label class="field"><span>Dificultad de las preguntas de IA ${s.gen_level_auto ? `(automática, ahora nivel ${s.gen_level})` : ""}</span>
         <select data-k="gen_level">${[["auto", "Automática según tus resultados"], ["1", "1 · Como la media del examen"], ["2", "2 · Alta"], ["3", "3 · Muy alta"]]
           .map(([v, t]) => `<option value="${v}" ${(s.gen_level_auto ? "auto" : String(s.gen_level)) === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <div class="field"><span>Bloquear escalas (no salen al elegir preguntas)</span><div id="escsA"></div></div>
       <label class="field"><span>Escala que preparas (para las preguntas diarias)</span><select data-k="default_escala">${["A1", "A2", "C1"].map((v) => `<option ${s.default_escala === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       ${num("ai_prefetch_daily", "Explicaciones de IA preparadas por adelantado al día (0 = ninguna)", 0, 200)}
       ${num("net_prefetch_daily", "Búsquedas de Internet preparadas por adelantado al día (necesita clave de Tavily; 0 = ninguna)", 0, 500)}
@@ -1232,6 +1335,7 @@ route(/^\/ajustes$/, async () => {
       <div class="row"><button class="btn quiet grow" id="tai">Probar la IA</button></div><p class="small" id="taist"></p>
     </section>
     <section class="sheet"><h2>IA local en tu PC (gratis)</h2>
+      <a class="btn block" href="#/estado-ia" style="margin-bottom:10px">Estado de la IA y precarga</a>
       <p class="small muted">Con Ollama en tu portátil, la Raspberry le manda por Tailscale lo que elijas aquí. Si el PC está apagado o falla, se usa Gemini como siempre. Prepáralo con <b>pc\\ia_local.ps1</b>.</p>
       <label class="field"><span>Dirección del PC (IP de Tailscale)</span><input type="text" data-k="local_llm_url" value="${esc(s.local_llm_url || "")}" placeholder="http://100.x.y.z:11434"></label>
       <label class="field"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
@@ -1251,6 +1355,7 @@ route(/^\/ajustes$/, async () => {
       <p class="tiny">Servidor: ${esc(location.host)} · temario en ${esc(s.temario_dir)}</p>
     </section>
     <button class="btn block" id="save">Guardar cambios</button><p></p></main>`;
+  drawEscalas($app.querySelector("#escsA"));
   $app.querySelector("#save").onclick = async () => {
     const body = {};
     $app.querySelectorAll("[data-k]").forEach((el) => (body[el.dataset.k] = el.value));

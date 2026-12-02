@@ -23,6 +23,7 @@ import gemini
 import prefetch
 import extras
 import local_ai
+import precarga_local
 import glosario
 import leyes
 import supuestos
@@ -289,6 +290,26 @@ def local_test(req, body):
     return local_ai.test()
 
 
+def glossary_get(req, body):
+    return glosario.get(req.path_params["k"])
+
+
+def escalas_get(req, body):
+    return logic.escala_counts()
+
+
+def escalas_set(req, body):
+    return logic.set_block(body.get("escala"), bool(body.get("blocked")))
+
+
+def ia_estado(req, body):
+    return precarga_local.status()
+
+
+def ia_pausa(req, body):
+    return precarga_local.set_paused(bool(body.get("paused")))
+
+
 def fichas_generate(req, body):
     if not db.load_config().get("gemini_api_key"):
         raise ValueError("Configura primero la API key de Gemini")
@@ -550,9 +571,14 @@ routes = [
     R("/api/mapa", mapa),
     R("/api/widget", widget_data),
     R("/api/fichas", fichas_list),
+    R("/api/ia/estado", ia_estado),
+    R("/api/ia/pausa", ia_pausa, ["POST"]),
+    R("/api/escalas", escalas_get),
+    R("/api/escalas", escalas_set, ["POST"]),
     R("/api/local", local_status),
     R("/api/local/test", local_test, ["POST"]),
     R("/api/glosario", glossary, ["POST"]),
+    R("/api/glosario/t/{k:path}", glossary_get),
     R("/api/questions/{qid:int}/esquema", q_esquema, ["POST"]),
     R("/api/sp", sp_overview),
     R("/api/sp/extract", sp_extract, ["POST"]),
@@ -609,6 +635,7 @@ def _startup():
     if os.environ.get("OPOTEST_NO_SCHEDULER") != "1":
         threading.Thread(target=_scheduler, daemon=True).start()
         prefetch.start()
+        precarga_local.start()
 
 
 import contextlib

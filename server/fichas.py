@@ -53,13 +53,13 @@ Usa la respuesta correcta indicada. Si la normativa ha cambiado, refleja la vige
 {chr(10).join(blocks)}"""
 
 
-def generate_batch(background=True):
+def generate_batch(background=True, local_only=False):
     """Una petición: crea hasta 10 fichas. Devuelve cuántas guardó."""
     rows = pending(BATCH)
     if not rows:
         return 0
     res = gemini.generate(_prompt(rows), schema=SCHEMA, temperature=0.3, thinking="minimal", max_tokens=6000,
-                          budget=150 if background else 80, call_timeout=90, kind="fichas", background=background)
+                          budget=150 if background else 80, call_timeout=90, kind="fichas", background=background, local_only=local_only)
     saved = 0
     c = db.conn()
     for f in res.get("fichas") or []:

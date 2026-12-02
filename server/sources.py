@@ -549,7 +549,7 @@ ESQUEMA_RULES = """En "esquema" añade un apoyo visual que ayude a entender Y me
 Escribe en español correcto CON tildes y eñes."""
 
 
-def esquema_for_question(qrow, background=False):
+def esquema_for_question(qrow, background=False, local_only=False):
     """Solo el esquema (para explicaciones ya guardadas antes de que existiera)."""
     corr = effective_correct(qrow)
     opts = "\n".join(f"{k}) {qrow.get(k)}" for k in "abcd" if qrow.get(k))
@@ -562,7 +562,8 @@ Pregunta: {qrow['text']}
 {ESQUEMA_RULES}"""
     schema = {"type": "OBJECT", "properties": {"esquema": IA_SCHEMA["properties"]["esquema"]}, "required": ["esquema"]}
     res = gemini.generate(prompt, schema=schema, temperature=0.3, thinking="low", max_tokens=3000,
-                          budget=120 if background else 60, call_timeout=45, kind="esquema", background=background)
+                          budget=120 if background else 60, call_timeout=45, kind="esquema", background=background,
+                          local_only=local_only)
     return res.get("esquema") or {"tipo": "ninguno"}
 
 
@@ -581,7 +582,7 @@ def add_esquema(qid):
     return out
 
 
-def ia_for_question(qrow, chosen=None, background=False):
+def ia_for_question(qrow, chosen=None, background=False, local_only=False):
     corr = effective_correct(qrow)
     t0 = time.time()
     tem = temario_for_question(qrow)["hits"][:3]
@@ -609,7 +610,8 @@ Si el banco parece estar equivocado o la normativa ha cambiado, dilo claramente.
 {ESQUEMA_RULES}"""
     res = gemini.generate(prompt, schema=IA_SCHEMA, temperature=0.2, thinking="low", max_tokens=3000,
                           budget=200 if background else 70, call_timeout=45,
-                          kind="precarga" if background else "explicación", background=background)
+                          kind="precarga" if background else "explicación", background=background,
+                          local_only=local_only)
     res["respuesta_banco"] = corr
     return res
 

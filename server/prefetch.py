@@ -130,6 +130,13 @@ def tick():
             except Exception:
                 _state["net_backoff_until"] = now + NET_BACKOFF
 
+    if now - _state.get("last_blocks", 0) >= 1800:          # preguntas nuevas de una escala bloqueada
+        _state["last_blocks"] = now
+        try:
+            logic.apply_blocks()
+        except Exception:
+            traceback.print_exc()
+
     # ---- Leyes: descarga del BOE (sin IA), una norma cada 3 minutos hasta tenerlas todas
     if now - _state.get("last_law_fetch", 0) >= 180:
         _state["last_law_fetch"] = now
