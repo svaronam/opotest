@@ -107,8 +107,11 @@ def _loop():
             uses = cfg.get("local_llm_uses") or []
             if not cfg.get("local_precarga", True) or paused() or not uses or not local_ai.available(cfg):
                 _st["job"] = ""
+                _st.pop("active_since", None)
+                _st["done"] = []
                 time.sleep(30)
                 continue
+            _st.setdefault("active_since", time.time())
             jobs = _jobs(uses)
             if not jobs:
                 _st["job"] = "todo precargado"
@@ -143,14 +146,21 @@ def start():
     if _st["running"]:
         return
     _st["running"] = True
+    _st["started"] = time.time()
     threading.Thread(target=_loop, daemon=True, name="precarga-local").start()
 
 
 # ------------------------------------------------------------------ «Estado de la IA»
 
 def _rate(name):
-    n = sum(1 for t, k in _st["done"] if k == name and time.time() - t < WINDOW)
-    return n * 3600 / WINDOW          # por hora
+    """Por hora, medido sobre el tiempo que de verdad lleva trabajando (máx. la última media hora)."""
+    now = time.time()
+    ev = [t for t, k in _st["done"] if now - t < WINDOW]
+    n = sum(1 for t, k in _st["done"] if k == name and now - t < WINDOW)
+    if not ev or n == 0:
+        return 0
+    span = max(120, min(WINDOW, now - max(_st.get("active_since", now), now - WINDOW)))
+    return n * 3600 / span
 
 
 def status():

@@ -1250,39 +1250,55 @@ route(/^\/estado-ia$/, async () => {
   $app.innerHTML = topbar("Estado de la IA", { back: true }) + loading();
   const fmtN = (n) => Number(n || 0).toLocaleString("es-ES");
   const fmtH = (h) => h == null ? "" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${String(Math.round(h * 10) / 10).replace(".", ",")} h` : `${Math.round(h / 24)} días`;
-  const draw = (d) => {
+  const topHtml = (d) => {
     const pc = d.pc || {};
     const state = !pc.configured ? ["", "Sin configurar: pon la dirección de tu PC en Ajustes → IA local"]
       : d.paused ? ["pause", "En pausa"] : pc.ok ? ["on", d.job ? `Trabajando: ${d.job}` : "Conectado"] : ["off", `Sin conexión (${pc.why || "PC apagado"}). Se usa Gemini.`];
-    const nq = d.new_questions || {};
-    const today = nq.today ?? 0, goal = nq.goal || 0;
-    $app.innerHTML = topbar("Estado de la IA", { back: true }) + `<main>
-      <section class="sheet">
-        <div class="row"><span class="grow"><span class="pcdot ${state[0]}"></span><b>Portátil · ${esc(pc.model || "IA local")}</b></span>
-          ${pc.configured ? `<button class="btn small ${d.paused ? "" : "quiet"}" id="pz">${d.paused ? "Continuar" : "Pausar"}</button>` : `<a class="btn small" href="#/ajustes">Configurar</a>`}</div>
-        <p class="small muted" style="margin-top:6px">${esc(state[1])}${d.errors ? ` · <span class="err">${d.errors} errores seguidos: ${esc(d.last_error)}</span>` : ""}</p>
-        ${pc.configured ? `<p class="tiny">Precarga continua mientras el portátil esté encendido. Hace: ${(d.uses || []).map((u) => ({ glosario: "definiciones", explicaciones: "explicaciones y esquemas", fichas: "fichas", preguntas: "preguntas nuevas", supuestos: "supuestos" })[u] || u).join(", ") || "nada (elige en Ajustes)"}.${pc.ok ? ` ${pc.today} peticiones hoy.` : ""}</p>` : ""}
-      </section>
-      <section class="sheet"><h2>Progreso</h2>
-        ${d.bars.map((b) => `<div class="iabar ${b.pct >= 100 ? "done" : ""}"><div class="row"><span class="grow small"><b>${esc(b.label)}</b></span><b>${String(b.pct).replace(".", ",")} %</b></div>
-          <div class="meter" role="progressbar" aria-valuenow="${b.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, b.pct)}%"></i></div>
-          <p class="tiny">${fmtN(b.done)} de ${fmtN(b.total)} ${b.unit}${b.pct < 100 && b.per_hour ? ` · ${fmtN(b.per_hour)}/h · faltan unas ${fmtH(b.eta_h)}` : b.key === "internet" ? " · usa tus búsquedas de Tavily, no la IA" : ""}</p></div>`).join("")}
-        <div class="iabar ${goal && today >= goal ? "done" : ""}"><div class="row"><span class="grow small"><b>Preguntas nuevas con IA hoy</b></span><b>${today} / ${goal}</b></div>
-          <div class="meter"><i style="width:${goal ? Math.min(100, 100 * today / goal) : 0}%"></i></div>
-          <p class="tiny">${fmtN(nq.total_ia)} generadas en total${nq.pending ? ` · ${nq.pending} pendientes de hoy` : ""}</p></div>
-        <p class="tiny" style="margin-top:12px">${fmtN(d.glossary_terms)} términos con definición (los verás subrayados en rosa) · ${fmtN(d.fichas.total)} fichas${d.fichas.pending ? `, ${d.fichas.pending} falladas sin ficha` : ""}${d.blocked.length ? ` · sin contar ${d.blocked.join(" y ")} (bloqueada${d.blocked.length > 1 ? "s" : ""})` : ""}.</p>
-      </section>
-      <section class="sheet"><h2>Escalas</h2><div id="escs"><span class="spinner"></span></div>
-        <p class="tiny">Una escala bloqueada no sale en tests, repasos ni contadores, y la precarga se la salta. Tus respuestas y estadísticas no se borran.</p></section>
-    </main>`;
-    const pz = $app.querySelector("#pz");
-    pz && (pz.onclick = async () => { pz.disabled = true; try { draw(await api("/ia/pausa", { body: { paused: !d.paused } })); } catch (e) { toast(e.message); pz.disabled = false; } });
-    drawEscalas($app.querySelector("#escs"));
+    return `<div class="row"><span class="grow"><span class="pcdot ${state[0]}"></span><b>Portátil · ${esc(pc.model || "IA local")}</b></span>
+        ${pc.configured ? `<button class="btn small ${d.paused ? "" : "quiet"}" id="pz">${d.paused ? "Continuar" : "Pausar"}</button>` : `<a class="btn small" href="#/ajustes">Configurar</a>`}</div>
+      <p class="small muted" style="margin-top:6px">${esc(state[1])}${d.errors ? ` · <span class="err">${d.errors} errores seguidos: ${esc(d.last_error)}</span>` : ""}</p>
+      ${pc.configured ? `<p class="tiny">Precarga continua mientras el portátil esté encendido. Hace: ${(d.uses || []).map((u) => ({ glosario: "definiciones", explicaciones: "explicaciones y esquemas", fichas: "fichas", preguntas: "preguntas nuevas", supuestos: "supuestos" })[u] || u).join(", ") || "nada (elige en Ajustes)"}.${pc.ok ? ` ${pc.today} peticiones hoy.` : ""}</p>` : ""}`;
   };
-  draw(await api("/ia/estado"));
+  const barHtml = (key, label, pct, sub) => `<div class="iabar ${pct >= 100 ? "done" : ""}" data-bar="${key}"><div class="row"><span class="grow small"><b>${esc(label)}</b></span><b class="pv">${label.includes("hoy") ? sub.head : String(pct).replace(".", ",") + " %"}</b></div>
+      <div class="meter"><i style="width:${Math.min(100, pct)}%"></i></div><p class="tiny sv">${sub.text}</p></div>`;
+  const bars = (d) => {
+    const out = d.bars.map((b) => [b.key, b.label, b.pct, { text: `${fmtN(b.done)} de ${fmtN(b.total)} ${b.unit}${b.pct < 100 && b.per_hour ? ` · ${fmtN(b.per_hour)}/h · faltan unas ${fmtH(b.eta_h)}` : b.pct < 100 && b.key !== "internet" && d.pc && d.pc.ok && !d.paused ? " · midiendo el ritmo…" : b.key === "internet" ? " · usa tus búsquedas de Tavily, no la IA" : ""}` }]);
+    const nq = d.new_questions || {}, today = nq.today ?? 0, goal = nq.goal || 0;
+    out.push(["nuevas", "Preguntas nuevas con IA hoy", goal ? Math.min(100, Math.round(100 * today / goal)) : 0, { head: `${today} / ${goal}`, text: `${fmtN(nq.total_ia)} generadas en total${nq.pending ? ` · ${nq.pending} pendientes de hoy` : ""}` }]);
+    return out;
+  };
+  const foot = (d) => `${fmtN(d.glossary_terms)} términos con definición (los verás subrayados en rosa) · ${fmtN(d.fichas.total)} fichas${d.fichas.pending ? `, ${d.fichas.pending} falladas sin ficha` : ""}${d.blocked.length ? ` · sin contar ${d.blocked.join(" y ")} (bloqueada${d.blocked.length > 1 ? "s" : ""})` : ""}.`;
+  const wire = (d) => {
+    const pz = $app.querySelector("#pz");
+    pz && (pz.onclick = async () => { pz.disabled = true; try { update(await api("/ia/pausa", { body: { paused: !d.paused } })); } catch (e) { toast(e.message); pz.disabled = false; } });
+  };
+  // se actualiza en su sitio: nada se vacía ni parpadea
+  const update = (d) => {
+    const top = $app.querySelector("#iatop"); if (!top) return;
+    top.innerHTML = topHtml(d); wire(d);
+    for (const [key, label, pct, sub] of bars(d)) {
+      const el = $app.querySelector(`[data-bar="${key}"]`);
+      if (!el) { $app.querySelector("#iabars").insertAdjacentHTML("beforeend", barHtml(key, label, pct, sub)); continue; }
+      el.classList.toggle("done", pct >= 100);
+      el.querySelector(".pv").textContent = label.includes("hoy") ? sub.head : String(pct).replace(".", ",") + " %";
+      el.querySelector(".meter i").style.width = Math.min(100, pct) + "%";
+      el.querySelector(".sv").textContent = sub.text;
+    }
+    $app.querySelector("#iafoot").textContent = foot(d);
+  };
+  const d0 = await api("/ia/estado");
+  $app.innerHTML = topbar("Estado de la IA", { back: true }) + `<main>
+    <section class="sheet" id="iatop">${topHtml(d0)}</section>
+    <section class="sheet"><h2>Progreso</h2><div id="iabars">${bars(d0).map((b) => barHtml(...b)).join("")}</div>
+      <p class="tiny" style="margin-top:12px" id="iafoot">${foot(d0)}</p></section>
+    <section class="sheet"><h2>Escalas</h2><div id="escs"><span class="spinner"></span></div>
+      <p class="tiny">Una escala bloqueada no sale en tests, repasos ni contadores, y la precarga se la salta. Tus respuestas y estadísticas no se borran.</p></section>
+  </main>`;
+  wire(d0);
+  drawEscalas($app.querySelector("#escs"));
   const t = setInterval(async () => {
     if (location.hash !== "#/estado-ia") return clearInterval(t);
-    try { const d = await api("/ia/estado"); if (location.hash === "#/estado-ia" && !document.querySelector(".sheetmodal")) draw(d); } catch (e) {}
+    try { const d = await api("/ia/estado"); if (location.hash === "#/estado-ia") update(d); } catch (e) {}
   }, 8000);
 }, "home");
 
