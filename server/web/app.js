@@ -163,6 +163,7 @@ route(/^\/$/, async () => {
     <section class="todo">
       ${d.open_test ? `<a href="#/t/${d.open_test.id}" class="hot"><span class="n">›</span><span class="t"><b>${d.open_test.kind === "simulacro" ? "Seguir con el simulacro" : "Seguir con el test"}</b><span>${esc(d.open_test.title)} · ${d.open_test.n} preguntas${d.open_test.kind === "simulacro" ? " · el tiempo corre" : ""}</span></span></a>` : ""}
       ${d.open_sp ? `<a href="#/sp/${d.open_sp.id}" class="hot"><span class="n">›</span><span class="t"><b>Seguir con el supuesto</b><span>${esc(d.open_sp.title)} · el tiempo corre</span></span></a>` : ""}
+      ${appCode() && d.apk_latest > appCode() ? `<a href="#/ajustes" class="hot"><span class="n">↑</span><span class="t"><b>Hay una versión nueva de la app</b><span>Instálala desde Ajustes con un toque</span></span></a>` : ""}
       ${d.update_available ? `<a href="#/ajustes" class="hot"><span class="n">↑</span><span class="t"><b>Hay una versión nueva de OpoTest</b><span>Actualízala desde Ajustes con un toque</span></span></a>` : ""}
       <a href="#/test/5min" class="five"><span class="n">5′</span><span class="t"><b>Modo 5 minutos</b><span>10 preguntas: falladas de hoy y tus temas más flojos</span></span></a>
       <a href="#/test/repaso" class="${d.review_due ? "hot" : ""}"><span class="n ${d.review_due ? "" : "zero"}">${d.review_due}</span><span class="t"><b>Falladas por repasar</b><span>${d.review_due ? "Toca repasarlas hoy" : d.review_total ? `${d.review_total} en seguimiento, ninguna para hoy` : "Aún no hay fallos que repasar"}</span></span></a>
@@ -1414,7 +1415,7 @@ route(/^\/ajustes$/, async () => {
       <p class="small muted">Sin clave, la app busca en DuckDuckGo y Wikipedia, pero DuckDuckGo bloquea a ratos las búsquedas automáticas. Con una clave gratuita de Tavily (app.tavily.com, 1.000 búsquedas al mes y sin tarjeta) las búsquedas son estables y se pueden precargar.</p>
       <label class="field"><span>Clave de Tavily ${s.tavily_key_set ? `(guardada, acaba en ${esc(s.tavily_key_hint)} · ${s.tavily_used} usadas este mes)` : "(sin configurar)"}</span><input type="password" id="tkey" placeholder="${s.tavily_key_set ? "Déjala vacía para mantenerla; «-» para borrarla" : "tvly-…"}" autocomplete="off"></label>
     </section>
-    <section class="sheet"><h2>Actualizaciones</h2><div id="upd"><span class="spinner"></span></div></section>
+    <section class="sheet"><h2>Actualizaciones</h2><div id="upd"><span class="spinner"></span></div><div id="apkupd"></div></section>
     <section class="sheet"><h2>Copias de seguridad</h2><div id="bk"><span class="spinner"></span></div>
       <details class="adv"><summary>Copiar también a otro equipo</summary>
         <p class="small muted">Para no perder nada si se estropea la tarjeta SD, la copia puede enviarse cada noche a otro equipo por SSH, por ejemplo tu otra Raspberry. Escribe <b>usuario@equipo:carpeta</b> y autoriza esta clave en ese equipo (una línea en <code>~/.ssh/authorized_keys</code>):</p>
@@ -1431,7 +1432,7 @@ route(/^\/ajustes$/, async () => {
     </section>
     <button class="btn block" id="save">Guardar cambios</button><p></p></main>`;
   drawEscalas($app.querySelector("#escsA"));
-  drawBackup(); drawUpdate();
+  drawBackup(); drawUpdate(); drawApk();
   $app.querySelector("#save").onclick = async () => {
     const body = {};
     $app.querySelectorAll("[data-k]").forEach((el) => (body[el.dataset.k] = el.value));
@@ -1596,10 +1597,45 @@ async function drawUpdate(check = false) {
   el.innerHTML = `<p class="small">Versión instalada: <b>${esc(st.current || "desconocida")}</b>${st.checked ? ` · comprobado ${esc(st.checked)}` : ""}</p>
     ${st.available ? `<p class="small"><b>Hay una versión nueva (${esc(st.latest)}).</b></p>${(st.changes || []).length ? `<ul class="small" style="margin:6px 0 0 18px">${st.changes.slice(0, 12).map((c) => `<li>${esc(c.text)} <span class="tiny">${esc(c.date || "")}</span></li>`).join("")}</ul>` : ""}` : st.checked ? `<p class="small muted">Tienes la última versión.</p>` : ""}
     <div class="row" style="margin-top:10px"><button class="btn small quiet grow" id="updc">Buscar actualizaciones</button>${st.available ? `<button class="btn small grow" id="upda">Actualizar ahora</button>` : ""}</div>
-    <p class="tiny">Descarga el código de tu GitHub en la Raspberry y la reinicia. Tus datos no se tocan y antes se hace una copia de seguridad. La APK del móvil se sigue actualizando aparte.</p>`;
+    <p class="tiny">Descarga el código de tu GitHub en la Raspberry y la reinicia. Tus datos no se tocan y antes se hace una copia de seguridad.</p>`;
   el.querySelector("#updc").onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = `<span class="spinner"></span> Buscando…`; drawUpdate(true); };
   const ua = el.querySelector("#upda");
   ua && (ua.onclick = async () => { ua.disabled = true; ua.innerHTML = `<span class="spinner"></span> Actualizando…`; try { await api("/update/apply", { body: {}, timeout: 900000 }); waitRestart("Reiniciando con la versión nueva…"); } catch (e) { toast(e.message); ua.disabled = false; ua.textContent = "Actualizar ahora"; } });
+}
+/* ---- APK: versión instalada vs última publicada en GitHub ---- */
+function appCode() {
+  if (!window.Android) return 0;                       // navegador normal: no hay APK que actualizar
+  try { return Android.versionCode ? Number(Android.versionCode()) : 4; } catch (e) { return 4; }   // APK antigua sin el puente = 4
+}
+async function drawApk(fresh = false) {
+  const el = document.getElementById("apkupd"); if (!el) return;
+  const mine = appCode();
+  if (!mine) { el.innerHTML = ""; return; }
+  let a = {};
+  try { a = await api("/apk" + (fresh ? "?fresh=1" : ""), { timeout: 30000 }); } catch (e) { a = { error: e.message }; }
+  const can = !!(window.Android && Android.installUpdate);
+  const newer = a.code > mine;
+  el.innerHTML = `<hr style="border:0;border-top:1px solid var(--line);margin:14px 0 10px"><p class="small">App del móvil: <b>versión ${mine}</b>${a.code ? ` · última publicada: <b>${a.code}</b>${a.date ? ` (${esc(a.date)})` : ""}` : ""}</p>
+    ${a.error && !a.code ? `<p class="small err">No se pudo consultar GitHub: ${esc(a.error)}</p>` : newer ? `<p class="small"><b>Hay una app nueva.</b></p>` : a.code ? `<p class="small muted">La app está al día.</p>` : ""}
+    <div class="row" style="margin-top:10px"><button class="btn small quiet grow" id="apkc">Buscar</button>${newer ? `<button class="btn small grow" id="apki">Actualizar la app</button>` : ""}</div>
+    <p class="tiny" id="apkmsg">${can ? "Se descarga sola y Android te pide confirmar la instalación con un toque. Tus datos no se pierden." : "Esta versión de la app aún no sabe actualizarse sola: se abrirá la descarga en el navegador. Instálala una vez y a partir de ahí será automático."}</p>`;
+  el.querySelector("#apkc").onclick = (e) => { e.target.disabled = true; e.target.innerHTML = `<span class="spinner"></span>`; drawApk(true); };
+  const bi = el.querySelector("#apki");
+  bi && (bi.onclick = () => {
+    if (!can) { Android.openExternal(a.url || a.page); return; }
+    const r = Android.installUpdate(a.url);
+    const msg = el.querySelector("#apkmsg");
+    if (r === "permiso") { msg.innerHTML = "<b>Activa «Permitir de esta fuente» para OpoTest</b> en la pantalla que se ha abierto, vuelve y pulsa otra vez «Actualizar la app»."; return; }
+    bi.disabled = true;
+    const poll = () => {
+      let st = {}; try { st = JSON.parse(Android.updateStatus()); } catch (e) { }
+      if (st.state === "descargando") { bi.innerHTML = `<span class="spinner"></span> ${st.pct || 0}%`; setTimeout(poll, 700); }
+      else if (st.state === "instalando") { bi.textContent = "Confirma en la ventana de Android"; setTimeout(() => { bi.disabled = false; bi.textContent = "Actualizar la app"; }, 8000); }
+      else if (st.state === "error") { bi.disabled = false; bi.textContent = "Reintentar"; msg.innerHTML = `<span class="err">${esc(st.msg || "Falló la descarga")}</span>`; }
+      else setTimeout(poll, 700);
+    };
+    poll();
+  });
 }
 function waitRestart(msg) {
   $app.innerHTML = topbar("Un momento", {}) + `<main><div class="empty"><span class="spinner"></span><p>${esc(msg)}</p></div></main>`;

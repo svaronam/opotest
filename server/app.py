@@ -357,6 +357,16 @@ def update_check(req, body):
     return updater.check()
 
 
+def apk_info(req, body):
+    fresh = (req.query_params.get("fresh") == "1")
+    if fresh or not updater.apk_cached():
+        try:
+            return updater.apk_check()
+        except Exception as e:
+            return {**updater.apk_cached(), "error": str(e)}
+    return updater.apk_cached()
+
+
 def update_apply(req, body):
     return updater.apply()
 
@@ -632,6 +642,7 @@ routes = [
     R("/api/backup/remote_test", backup_remote_test, ["POST"]),
     R("/api/update/check", update_check),
     R("/api/update/apply", update_apply, ["POST"]),
+    R("/api/apk", apk_info),
     R("/api/ia/estado", ia_estado),
     R("/api/ia/pausa", ia_pausa, ["POST"]),
     R("/api/ia/activa", ia_activa),

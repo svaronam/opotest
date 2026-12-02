@@ -105,6 +105,39 @@ def apply():
     return {"updated_to": commit[:7], "restarting": True}
 
 
+def _repo_path():
+    repo = (db.load_config().get("update_repo") or DEFAULT_REPO).strip().rstrip("/")
+    if repo.endswith(".git"):
+        repo = repo[:-4]
+    return "/".join(repo.split("/")[-2:])
+
+
+def apk_check():
+    """Última APK publicada por GitHub Actions (release apk-N → versionCode N)."""
+    import urllib.request
+    req = urllib.request.Request(f"https://api.github.com/repos/{_repo_path()}/releases/latest",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "OpoTest"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        rel = json.loads(r.read().decode())
+    tag = rel.get("tag_name") or ""
+    url = next((a.get("browser_download_url") for a in rel.get("assets", []) if a.get("name", "").endswith(".apk")), "")
+    try:
+        code = int(tag.split("-")[-1])
+    except ValueError:
+        code = 0
+    out = {"code": code, "tag": tag, "url": url, "date": (rel.get("published_at") or "")[:10],
+           "page": rel.get("html_url") or "", "checked": time.strftime("%Y-%m-%d %H:%M")}
+    db.kv_set("apk_check", json.dumps(out))
+    return out
+
+
+def apk_cached():
+    try:
+        return json.loads(db.kv_get("apk_check", "{}") or "{}")
+    except Exception:
+        return {}
+
+
 def cached():
     try:
         return json.loads(db.kv_get("update_check", "{}") or "{}")
@@ -122,5 +155,9 @@ def tick():
     _last["t"] = time.time()
     try:
         check()
+    except Exception:
+        pass
+    try:
+        apk_check()
     except Exception:
         pass

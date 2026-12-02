@@ -211,6 +211,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void reload() {
             runOnUiThread(() -> web.loadUrl(Prefs.url(MainActivity.this) + "/"));
         }
-        @JavascriptInterface public String version() { return "1.2.0"; }
+        @JavascriptInterface public String version() { return Updater.versionName(MainActivity.this); }
+        @JavascriptInterface public int versionCode() { return Updater.versionCode(MainActivity.this); }
+        /** Descarga la APK nueva e inicia la instalación. Devuelve "ok" o "permiso" (falta permitir esta fuente). */
+        @JavascriptInterface public String installUpdate(String url) { return Updater.start(MainActivity.this, url); }
+        @JavascriptInterface public String updateStatus() { return Updater.status(); }
     }
 }
