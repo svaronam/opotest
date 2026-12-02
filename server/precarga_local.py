@@ -35,6 +35,11 @@ def paused():
 
 def set_paused(p):
     db.kv_set("local_pausa", "1" if p else "0")
+    if p:
+        _st["job"] = ""
+        local_ai.unload()             # libera la gráfica y la memoria del portátil en el momento
+    else:
+        local_ai._state["checked"] = 0
     return status()
 
 

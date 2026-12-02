@@ -432,6 +432,7 @@ def settings_get(req, body):
     out["gemini_api_key_set"] = bool(key)
     out["gemini_api_key_hint"] = ("…" + key[-4:]) if key else ""
     out["temario_dir"] = db.TEMARIO_DIR
+    out["local_paused"] = local_ai.paused()
     out["gen_level"] = logic.gen_level()
     out["gen_level_auto"] = db.kv_get("gen_level_auto", "1") == "1"
     return out

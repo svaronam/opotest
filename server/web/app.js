@@ -1253,9 +1253,9 @@ route(/^\/estado-ia$/, async () => {
   const topHtml = (d) => {
     const pc = d.pc || {};
     const state = !pc.configured ? ["", "Sin configurar: pon la dirección de tu PC en Ajustes → IA local"]
-      : d.paused ? ["pause", "En pausa"] : pc.ok ? ["on", d.job ? `Trabajando: ${d.job}` : "Conectado"] : ["off", `Sin conexión (${pc.why || "PC apagado"}). Se usa Gemini.`];
+      : d.paused ? ["pause", "Apagada desde la app: el portátil queda libre (gráfica y memoria). Todo va a Gemini."] : pc.ok ? ["on", d.job ? `Trabajando: ${d.job}` : "Conectado"] : ["off", `Sin conexión (${pc.why || "PC apagado"}). Se usa Gemini.`];
     return `<div class="row"><span class="grow"><span class="pcdot ${state[0]}"></span><b>Portátil · ${esc(pc.model || "IA local")}</b></span>
-        ${pc.configured ? `<button class="btn small ${d.paused ? "" : "quiet"}" id="pz">${d.paused ? "Continuar" : "Pausar"}</button>` : `<a class="btn small" href="#/ajustes">Configurar</a>`}</div>
+        ${pc.configured ? `<button class="btn small ${d.paused ? "" : "quiet"}" id="pz">${d.paused ? "Encender" : "Apagar"}</button>` : `<a class="btn small" href="#/ajustes">Configurar</a>`}</div>
       <p class="small muted" style="margin-top:6px">${esc(state[1])}${d.errors ? ` · <span class="err">${d.errors} errores seguidos: ${esc(d.last_error)}</span>` : ""}</p>
       ${pc.configured ? `<p class="tiny">Precarga continua mientras el portátil esté encendido. Hace: ${(d.uses || []).map((u) => ({ glosario: "definiciones", explicaciones: "explicaciones y esquemas", fichas: "fichas", preguntas: "preguntas nuevas", supuestos: "supuestos" })[u] || u).join(", ") || "nada (elige en Ajustes)"}.${pc.ok ? ` ${pc.today} peticiones hoy.` : ""}</p>` : ""}`;
   };
@@ -1270,7 +1270,7 @@ route(/^\/estado-ia$/, async () => {
   const foot = (d) => `${fmtN(d.glossary_terms)} términos con definición (los verás subrayados en rosa) · ${fmtN(d.fichas.total)} fichas${d.fichas.pending ? `, ${d.fichas.pending} falladas sin ficha` : ""}${d.blocked.length ? ` · sin contar ${d.blocked.join(" y ")} (bloqueada${d.blocked.length > 1 ? "s" : ""})` : ""}.`;
   const wire = (d) => {
     const pz = $app.querySelector("#pz");
-    pz && (pz.onclick = async () => { pz.disabled = true; try { update(await api("/ia/pausa", { body: { paused: !d.paused } })); } catch (e) { toast(e.message); pz.disabled = false; } });
+    pz && (pz.onclick = async () => { pz.disabled = true; try { const n = await api("/ia/pausa", { body: { paused: !d.paused } }); toast(n.paused ? "IA del portátil apagada" : "IA del portátil encendida"); update(n); } catch (e) { toast(e.message); pz.disabled = false; } });
   };
   // se actualiza en su sitio: nada se vacía ni parpadea
   const update = (d) => {
@@ -1351,7 +1351,7 @@ route(/^\/ajustes$/, async () => {
       <div class="row"><button class="btn quiet grow" id="tai">Probar la IA</button></div><p class="small" id="taist"></p>
     </section>
     <section class="sheet"><h2>IA local en tu PC (gratis)</h2>
-      <a class="btn block" href="#/estado-ia" style="margin-bottom:10px">Estado de la IA y precarga</a>
+      <div class="row" style="margin-bottom:10px"><a class="btn grow" href="#/estado-ia">Estado de la IA y precarga</a>${s.local_llm_url ? `<button class="btn quiet" id="lpz">${s.local_paused ? "Encender IA del portátil" : "Apagar IA del portátil"}</button>` : ""}</div>
       <p class="small muted">Con Ollama en tu portátil, la Raspberry le manda por Tailscale lo que elijas aquí. Si el PC está apagado o falla, se usa Gemini como siempre. Prepáralo con <b>pc\\ia_local.ps1</b>.</p>
       <label class="field"><span>Dirección del PC (IP de Tailscale)</span><input type="text" data-k="local_llm_url" value="${esc(s.local_llm_url || "")}" placeholder="http://100.x.y.z:11434"></label>
       <div class="row"><label class="field grow"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
@@ -1381,6 +1381,8 @@ route(/^\/ajustes$/, async () => {
     const tkey = $app.querySelector("#tkey").value.trim(); if (tkey) body.tavily_api_key = tkey;
     try { await api("/settings", { body }); toast("Cambios guardados"); render(); } catch (e) { toast(e.message); }
   };
+  const lpz = $app.querySelector("#lpz");
+  lpz && (lpz.onclick = async () => { lpz.disabled = true; try { const n = await api("/ia/pausa", { body: { paused: !s.local_paused } }); s.local_paused = n.paused; lpz.textContent = n.paused ? "Encender IA del portátil" : "Apagar IA del portátil"; toast(n.paused ? "IA del portátil apagada" : "IA del portátil encendida"); } catch (e) { toast(e.message); } lpz.disabled = false; });
   const lu = $app.querySelector("#luses");
   lu.onchange = () => { $app.querySelector("#lusesv").value = [...lu.querySelectorAll("input:checked")].map((i) => i.value).join(","); };
   $app.querySelector("#tloc").onclick = async () => {

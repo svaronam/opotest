@@ -56,8 +56,30 @@ def available(cfg=None, force=False):
     return _state["ok"]
 
 
+def paused():
+    return db.kv_get("local_pausa", "0") == "1"
+
+
+def unload(cfg=None):
+    """Saca el modelo de la gráfica al momento (libera VRAM y RAM del PC). El servidor de Ollama queda en reposo."""
+    cfg = cfg or db.load_config()
+    url = _url(cfg)
+    if not url:
+        return False
+    body = {"model": (cfg.get("local_llm_model") or "qwen2.5:14b").strip(), "keep_alive": 0}
+    try:
+        req = urllib.request.Request(url + "/api/generate", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=15).read()
+        return True
+    except Exception:
+        return False
+
+
 def wants(kind, cfg=None, images=None):
     cfg = cfg or db.load_config()
+    if paused():
+        return False                      # IA del portátil apagada desde la app: todo va a Gemini
     grp = GROUPS.get(kind)
     if not grp or images or not _url(cfg):
         return False

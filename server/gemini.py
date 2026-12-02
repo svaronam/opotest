@@ -103,7 +103,7 @@ def quota_ok_for_background():
     cfg = db.load_config()
     try:
         import local_ai
-        if cfg.get("local_llm_uses") and local_ai.available(cfg):
+        if cfg.get("local_llm_uses") and not local_ai.paused() and local_ai.available(cfg):
             return True                # el PC está encendido: lo de fondo puede ir a la IA local
     except Exception:
         pass
@@ -255,7 +255,7 @@ def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192,
     cfg = db.load_config()
     import local_ai
     if local_only:                                  # precarga del portátil: nunca gasta cuota de Gemini
-        if not local_ai.available(cfg):
+        if local_ai.paused() or not local_ai.available(cfg):
             raise GeminiError("El PC no está disponible")
         t0 = time.time()
         out = local_ai.generate(prompt, schema=schema, temperature=temperature, max_tokens=max_tokens,
