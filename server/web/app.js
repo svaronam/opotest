@@ -48,7 +48,7 @@ function modal(html, onMount) {
 function topbar(title, { back = false, right = "" } = {}) {
   // la rueda de Ajustes está siempre, menos mientras haces un test o un supuesto (y en el propio Ajustes)
   const h = location.hash;
-  const busy = /^#\/(t|sp)\/\d+/.test(h) || /^#\/test\/(repaso|nuevas|rapido|5min|infinito)$/.test(h) || h.startsWith("#/ajustes");
+  const busy = /^#\/(t|sp)\/\d+/.test(h) || /^#\/test\/(repaso|nuevas|rapido|5min|infinito)$/.test(h) || h === "#/vf" || h.startsWith("#/ajustes");
   const gear = busy || right.includes('href="#/ajustes"') ? "" : `<a class="iconbtn" href="#/ajustes" aria-label="Ajustes">${ICON.gear}</a>`;
   const r = right || gear ? `<span class="topr">${right}${gear}</span>` : "";
   return `<header class="top">${back ? `<button class="back" aria-label="Volver" onclick="goBack()">‹</button>` : ""}<h1>${esc(title)}</h1>${r}</header>`;
@@ -147,6 +147,7 @@ route(/^\/$/, async () => {
   const pct = d.answered ? Math.round(100 * d.correct / d.answered) : null;
   const tem = d.temario || {};
   $app.innerHTML = topbar("Hoy", { right: `<a class="iconbtn" href="#/ajustes" aria-label="Ajustes">${ICON.gear}</a>` }) + `<main>
+    ${heatCard(d.constancia)}
     <section class="sheet goal ${done ? "done" : ""}">
       <div class="goalrow">
         <svg class="ring" viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="${R}" class="trk"/>
@@ -155,7 +156,7 @@ route(/^\/$/, async () => {
         <div class="goalinfo">
           <b>${done ? "Mínimo cumplido" : `Te faltan ${d.goal - d.answered}`}</b>
           <span>${pct != null ? `${pct}% de acierto hoy` : "Aún no has respondido hoy"}</span>
-          <span>${d.streak ? `Racha de ${d.streak} día${d.streak > 1 ? "s" : ""}` : "Sin racha todavía"}</span>
+          <span>${d.streak ? `Mínimo cumplido ${d.streak} día${d.streak > 1 ? "s" : ""} seguido${d.streak > 1 ? "s" : ""}` : "Mínimo sin cumplir ayer"}</span>
         </div>
       </div>
       ${seq ? `<div class="seq" aria-label="Respuestas de hoy">${[...seq].map((c) => `<i class="${c === "1" ? "ok" : "ko"}"></i>`).join("")}</div>` : ""}
@@ -174,6 +175,7 @@ route(/^\/$/, async () => {
     <h2 class="sub">Más opciones</h2>
     <section class="grid3">
       <a class="chipbtn hot2" href="#/test/infinito"><b>∞</b>Infinito</a>
+      <a class="chipbtn" href="#/vf"><b>V/F</b>Verdadero o falso</a>
       <a class="chipbtn" href="#/test/rapido"><b>20</b>Test rápido</a>
       <a class="chipbtn" href="#/test/5min"><b>5′</b>5 minutos</a>
       <a class="chipbtn" href="#/test/repaso"><b>${d.review_due}</b>Falladas</a>
@@ -188,9 +190,97 @@ route(/^\/$/, async () => {
     ${tem.work || tem.nopdf ? `<section class="small muted">Temario: ${tem.ok} de ${tem.n} documentos indexados${tem.work ? ", leyendo escaneados con OCR" : ""}${tem.nopdf ? `, ${tem.nopdf} sin PDF en la Raspberry` : ""}.</section>` : ""}
     <section class="row"><a class="btn quiet small" href="#/historial">${ICON.hist} Historial</a><span class="grow"></span><span class="tiny">${d.total_questions.toLocaleString("es-ES")} preguntas · ${d.ia_questions} de IA</span></section>
   </main>`;
+  wireHeat(d.constancia);
   const nk = $app.querySelector("#novok");
   nk && (nk.onclick = async () => { nk.closest("section").remove(); try { await api("/novedades/seen", { body: {} }); } catch (e) { } });
 }, "home");
+
+/* ------------------------------------------------------------------ constancia (estilo GitHub) */
+const DOW = ["L", "M", "X", "J", "V", "S", "D"];
+const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+function heatLevel(x, goal) {
+  const t = x.n + x.vf;
+  if (!t) return 0;
+  const r = t / Math.max(1, goal);
+  return r >= 1 ? 4 : r >= 0.5 ? 3 : r >= 0.25 ? 2 : 1;
+}
+function heatCard(c) {
+  if (!c || !c.days) return "";
+  const avail = Math.min(window.innerWidth, 720) - 32 - 28 - 18;
+  const weeks = Math.max(8, Math.min(26, Math.floor((avail + 3) / 17)));
+  const days = c.days.slice(-(weeks * 7 - (6 - ((new Date().getDay() + 6) % 7))));
+  const first = new Date(days[0].day);
+  const pad = (first.getDay() + 6) % 7;                       // los días empiezan en lunes
+  const cells = Array(pad).fill(null).concat(days);
+  const cols = Math.ceil(cells.length / 7);
+  const today = new Date().toISOString().slice(0, 10);
+  let months = "", lastM = -1;
+  for (let i = 0; i < cols; i++) {
+    const d = cells.slice(i * 7, i * 7 + 7).find(Boolean);
+    const m = d ? new Date(d.day).getMonth() : lastM;
+    months += `<span>${m !== lastM && d && new Date(d.day).getDate() <= 7 ? MES[m] : ""}</span>`;
+    lastM = m;
+  }
+  return `<section class="sheet heat"><div class="row"><b class="grow">${c.streak ? `${c.streak} día${c.streak > 1 ? "s" : ""} seguido${c.streak > 1 ? "s" : ""} estudiando` : "Empieza tu racha hoy"}</b><span class="tiny">mejor: ${c.best}</span></div>
+    <div class="hwrap"><div class="hdow">${DOW.map((x, i) => `<span>${i % 2 ? "" : x}</span>`).join("")}</div>
+    <div><div class="hmon" style="grid-template-columns:repeat(${cols},1fr)">${months}</div>
+    <div class="hgrid" style="grid-template-columns:repeat(${cols},1fr)">${cells.map((x) => x ? `<button class="hc l${heatLevel(x, c.goal)} ${x.day === today ? "today" : ""}" data-d="${x.day}" aria-label="${x.day}: ${x.n + x.vf}"></button>` : `<i></i>`).join("")}</div></div></div>
+    <div class="row hfoot"><span class="tiny grow" id="hinfo">Toca un día para ver qué hiciste</span><span class="hleg tiny">menos ${[0, 1, 2, 3, 4].map((l) => `<i class="hc l${l}"></i>`).join("")} más</span></div></section>`;
+}
+function wireHeat(c) {
+  const g = document.querySelector(".hgrid"); if (!g || !c) return;
+  const by = Object.fromEntries(c.days.map((x) => [x.day, x]));
+  g.onclick = (e) => {
+    const b = e.target.closest(".hc"); if (!b) return;
+    g.querySelectorAll(".hc.sel").forEach((x) => x.classList.remove("sel")); b.classList.add("sel");
+    const x = by[b.dataset.d];
+    const f = new Date(x.day).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "short" });
+    const parts = [];
+    if (x.n) parts.push(`<b>${x.n}</b> pregunta${x.n > 1 ? "s" : ""} · ${Math.round((100 * x.ok) / x.n)}% de acierto`);
+    if (x.vf) parts.push(`<b>${x.vf}</b> verdadero/falso`);
+    document.getElementById("hinfo").innerHTML = `${f[0].toUpperCase() + f.slice(1)}: ${parts.join(" · ") || "sin actividad"}${x.n + x.vf >= c.goal ? " · mínimo cumplido" : ""}`;
+  };
+}
+
+/* ------------------------------------------------------------------ verdadero o falso */
+route(/^\/vf$/, async () => {
+  $app.innerHTML = topbar("Verdadero o falso", { back: true }) + loading();
+  let items = (await api("/vf")).items, i = 0, okN = 0, n = 0, answered = null;
+  const draw = () => {
+    const it = items[i];
+    if (!it) { $app.innerHTML = topbar("Verdadero o falso", { back: true }) + `<main><div class="empty">No hay más afirmaciones ahora.</div></main>`; return; }
+    $app.innerHTML = topbar("Verdadero o falso", { back: true, right: `<span class="small muted">${okN}/${n}</span>` }) + `<main>
+      <div class="qmeta">${it.escala ? `<span class="tag">${it.escala}</span>` : ""}${it.tema ? `<span class="tag">${temaLabel(it.tema)}</span>` : ""}</div>
+      <div class="vfcard ${answered ? (answered.ok ? "ok" : "ko") : ""}">
+        <p class="vfq">${/\?\s*$/.test(it.text) ? esc(it.text) : esc(it.text.replace(/[:.…\s]+$/, "")) + "…"}</p>
+        <p class="vfa">${esc(it.option)}</p>
+      </div>
+      ${answered ? `<div class="verdict ${answered.ok ? "ok" : "ko"}">${answered.ok ? "¡Bien!" : "No"} Es ${answered.truth ? "verdadero" : "falso"}.</div>
+        ${!answered.truth ? `<p class="small">Lo correcto: <b>${esc(answered.correct_text)}</b></p>` : ""}
+        ${answered.explanation ? `<div class="note expl small">${esc(answered.explanation)}</div>` : ""}
+        ${!answered.ok ? `<p class="tiny">Entra en tu repaso de falladas.</p>` : ""}
+        <button class="btn block" id="vfn" style="margin-top:12px">Siguiente</button>`
+      : `<div class="vfbtns"><button class="btn okb" data-v="1">Verdadero</button><button class="btn ko" data-v="0">Falso</button></div>`}
+      <p class="tiny" style="text-align:center;margin-top:14px">Cuenta para tu calendario de constancia, no para tus estadísticas de test.</p>
+    </main>`;
+    $app.querySelectorAll("[data-v]").forEach((b) => b.onclick = async () => {
+      $app.querySelectorAll("[data-v]").forEach((x) => (x.disabled = true));
+      try {
+        answered = await api("/vf/answer", { body: { id: it.id, shown: it.shown, value: b.dataset.v === "1" } });
+        n++; if (answered.ok) okN++;
+        draw();
+        if (answered.ok && !answered.explanation) setTimeout(() => { if (items[i] === it) next(); }, 900);
+      } catch (e) { toast(e.message); $app.querySelectorAll("[data-v]").forEach((x) => (x.disabled = false)); }
+    });
+    const nb = $app.querySelector("#vfn"); nb && (nb.onclick = next);
+  };
+  const next = async () => {
+    i++; answered = null;
+    if (i >= items.length - 3) { try { const more = (await api("/vf")).items; items = items.concat(more.filter((m) => !items.some((x) => x.id === m.id))); } catch (e) { } }
+    draw();
+  };
+  draw();
+});
 
 /* ------------------------------------------------------------------ sesión del día */
 const SES_LBL = { repaso: "Falladas por repasar", fichas: "Fichas de conceptos", nuevas: "Preguntas nuevas" };

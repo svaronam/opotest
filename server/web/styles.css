@@ -465,3 +465,28 @@ h2.sub { font-size: .95rem; color: var(--ink-2); font-weight: 600; margin: 4px 2
 .nov ul { margin: 8px 0 10px 18px; padding: 0; } .nov li { margin: 3px 0; }
 .ckrow { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
 .ckrow input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--guide); }
+/* calendario de constancia */
+.heat .row b { font-size: 1rem; }
+.hwrap { display: flex; gap: 4px; margin-top: 10px; }
+.hwrap > div:last-child { flex: 1; min-width: 0; }
+.hdow { display: grid; grid-template-rows: 14px repeat(7, 1fr); gap: 3px; font-size: .62rem; color: var(--ink-3); width: 12px; }
+.hdow span:first-child { grid-row: 2; }
+.hmon { display: grid; gap: 3px; height: 14px; font-size: .62rem; color: var(--ink-3); }
+.hmon span { white-space: nowrap; overflow: visible; }
+.hgrid { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; gap: 3px; }
+.hgrid > * { aspect-ratio: 1; }
+.hc { border: 0; padding: 0; border-radius: 3px; background: var(--line); cursor: pointer; display: inline-block; }
+.hc.l1 { background: var(--guide); opacity: .3; } .hc.l2 { background: var(--guide); opacity: .55; }
+.hc.l3 { background: var(--guide); opacity: .8; } .hc.l4 { background: var(--guide); }
+.hc.today { outline: 1.5px solid var(--ink-2); outline-offset: 1px; }
+.hc.sel { outline: 2px solid var(--ink); outline-offset: 1px; opacity: 1; }
+.hfoot { margin-top: 8px; align-items: center; }
+.hleg { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.hleg .hc { width: 10px; height: 10px; cursor: default; }
+/* verdadero o falso */
+.vfcard { background: var(--sheet); border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 18px; margin: 8px 0 14px; }
+.vfcard.ok { border-color: var(--ok); } .vfcard.ko { border-color: var(--ko); }
+.vfq { font-size: 1.05rem; font-weight: 700; margin: 0 0 12px; }
+.vfa { font-size: 1.05rem; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--guide-soft); }
+.vfbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vfbtns .btn { min-height: 60px; font-size: 1.05rem; }

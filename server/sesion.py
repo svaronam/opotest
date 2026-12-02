@@ -321,6 +321,7 @@ def reset_stats(review=True, fichas=False, nuevas=True):
            "attempts": c.execute("DELETE FROM attempts").rowcount,
            "tests": c.execute("DELETE FROM tests").rowcount}
     c.execute("DELETE FROM test_items")
+    c.execute("DELETE FROM vf_answers")
     if review:
         out["review"] = c.execute("DELETE FROM review").rowcount
     if fichas:

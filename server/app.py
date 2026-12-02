@@ -28,6 +28,7 @@ import sesion
 import calidad
 import salud
 import novedades
+import constancia
 import local_ai
 import precarga_local
 import glosario
@@ -100,6 +101,10 @@ def health(req, body):
 
 def home(req, body):
     d = logic.home()
+    try:
+        d["constancia"] = constancia.heatmap(26)
+    except Exception:
+        d["constancia"] = None
     nv = novedades.get()
     d["novedades"] = nv if nv and not nv.get("seen") else None
     try:
@@ -408,6 +413,18 @@ def stats_reset(req, body):
     if (body.get("confirm") or "").strip().upper() != "REINICIAR":
         raise ValueError("Escribe REINICIAR para confirmar")
     return sesion.reset_stats(bool(body.get("review", True)), bool(body.get("fichas", False)), bool(body.get("nuevas", True)))
+
+
+def heatmap_get(req, body):
+    return constancia.heatmap(qp(req, "weeks", 26, int))
+
+
+def vf_batch(req, body):
+    return constancia.batch(qp(req, "n", 20, int))
+
+
+def vf_answer(req, body):
+    return constancia.answer(int(body["id"]), body.get("shown", ""), body.get("value"))
 
 
 def nota_get(req, body):
@@ -748,6 +765,9 @@ routes = [
     R("/api/calidad", calidad_list),
     R("/api/salud", salud_get),
     R("/api/nota", nota_get),
+    R("/api/constancia", heatmap_get),
+    R("/api/vf", vf_batch),
+    R("/api/vf/answer", vf_answer, ["POST"]),
     R("/api/stats/reset", stats_reset, ["POST"]),
     R("/api/novedades", nov_get),
     R("/api/novedades/seen", nov_seen, ["POST"]),

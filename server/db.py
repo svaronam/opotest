@@ -211,6 +211,8 @@ def init():
     glosario.init()
     import calidad
     calidad.init()
+    import constancia
+    constancia.init()
     import logic
     logic.apply_blocks()
 
