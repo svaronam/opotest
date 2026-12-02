@@ -30,9 +30,19 @@ Get-Process | Where-Object { $_.ProcessName -like "ollama*" } | Stop-Process -Fo
 Start-Sleep 2
 $env:OLLAMA_HOST = "0.0.0.0:11434"
 $app = Join-Path (Split-Path $exe) "ollama app.exe"
-# Arranque oculto al iniciar sesión (la app de escritorio de Ollama no siempre levanta el servidor)
-$cmd = "`$env:OLLAMA_HOST='0.0.0.0:11434'; `$env:OLLAMA_FLASH_ATTENTION='1'; `$env:OLLAMA_KV_CACHE_TYPE='q8_0'; `$env:OLLAMA_VULKAN='0'; & '$exe' serve"
-$a = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-WindowStyle Hidden -Command `"$cmd`""
+# Arranque oculto al iniciar sesión. Un lanzador .vbs no abre ninguna ventana (con Windows Terminal,
+# «powershell -WindowStyle Hidden» deja una ventana visible que, si se cierra, para Ollama).
+$vbs = Join-Path (Split-Path $exe) "opotest_ollama.vbs"
+@"
+Set sh = CreateObject("WScript.Shell")
+Set env = sh.Environment("Process")
+env("OLLAMA_HOST") = "0.0.0.0:11434"
+env("OLLAMA_FLASH_ATTENTION") = "1"
+env("OLLAMA_KV_CACHE_TYPE") = "q8_0"
+env("OLLAMA_VULKAN") = "0"
+sh.Run """$exe"" serve", 0, False
+"@ | Set-Content -Path $vbs -Encoding ASCII
+$a = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "`"$vbs`""
 $t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
 Register-ScheduledTask -TaskName "Ollama para OpoTest" -Action $a -Trigger $t -Settings $s -Force | Out-Null
