@@ -17,6 +17,21 @@ SCHEMA = {"type": "OBJECT", "properties": {
     "required": ["definicion"]}
 
 
+# respuestas inútiles de la IA (sobre todo del modelo local): no se guardan
+BAD_DEF = re.compile(r"no se (proporciona|define|especifica|menciona|indica|da|ofrece|encuentra)|el texto no|en el texto no|"
+                     r"no (hay|tengo) (suficiente )?(información|contexto)|sin (más )?contexto|no es posible (definir|determinar)", re.I)
+
+
+def bad_def(d):
+    d = (d or "").strip()
+    return len(d) < 12 or bool(BAD_DEF.search(d))
+
+
+KNOW = """Define el término con tu propio conocimiento como experto (Métrica v3, ENS, ITIL, ISO, normativa española y
+europea, redes, bases de datos, desarrollo, gestión de proyectos…). La frase solo sirve para saber en qué sentido se usa:
+NUNCA digas que el texto no lo define ni que falta contexto."""
+
+
 def init():
     c = db.conn()
     c.execute(SCHEMA_SQL)
@@ -25,6 +40,11 @@ def init():
     if "source" not in cols:
         c.execute("ALTER TABLE glossary ADD COLUMN source TEXT DEFAULT 'manual'")
     c.commit()
+    # limpia definiciones vacías de contenido que se guardaron antes del filtro
+    bad = [r[0] for r in c.execute("SELECT term_key, definicion FROM glossary") if bad_def(r[1])]
+    if bad:
+        c.executemany("DELETE FROM glossary WHERE term_key=?", [(k,) for k in bad])
+        c.commit()
 
 
 def key(term):
@@ -46,6 +66,8 @@ def explain(term, context="", local_only=False):
 a un opositor, en el sentido en que se usa en esta frase (solo como contexto):
 «{(context or '')[:500]}»
 
+{KNOW}
+
 - "siglas": si es una sigla, su desarrollo (y el original en inglés si procede); si no, vacío.
 - "definicion": 1-3 frases claras y exactas, sin rodeos.
 - "ejemplo": un ejemplo o dato concreto que ayude a recordarlo (una frase), o vacío.
@@ -56,6 +78,15 @@ No digas cuál es la respuesta correcta de ninguna pregunta. Español con tildes
     res = gemini.generate(prompt, schema=SCHEMA, temperature=0.2, thinking="minimal", max_tokens=900,
                           budget=40, call_timeout=25, kind="glosario", models=models,
                           local_only=local_only)
+    if bad_def(res.get("definicion")) and not local_only and not gemini.unavailable() and not gemini.gemini_off():
+        # el portátil a veces se escaquea: segundo intento con Gemini
+        try:
+            res = gemini.generate(prompt, schema=SCHEMA, temperature=0.2, thinking="minimal", max_tokens=900,
+                                  budget=40, call_timeout=25, kind="glosario", models=models, no_local=True)
+        except Exception:
+            pass
+    if bad_def(res.get("definicion")):
+        raise ValueError("La IA no ha sabido definirlo. Prueba a seleccionar una expresión más concreta.")
     out = {"term_key": k, "term": term, "definicion": (res.get("definicion") or "").strip(),
            "ejemplo": (res.get("ejemplo") or "").strip(), "siglas": (res.get("siglas") or "").strip()}
     if out["definicion"]:
@@ -163,14 +194,15 @@ productos, protocolos o conceptos (p. ej. "IVR", "dimensiones conformadas", "sil
 Cópialos EXACTAMENTE como aparecen escritos en el texto. No elijas palabras comunes ni frases largas (máx. 5 palabras).
 {('Ya están definidos (no los repitas): ' + ', '.join(have[:20])) if have else ''}
 Para cada uno: "siglas" (desarrollo si es una sigla), "definicion" (1-3 frases exactas), "ejemplo" (una frase o vacío).
-No digas cuál es la respuesta correcta. Español con tildes."""
+{KNOW}
+Si no sabes definir un término con seguridad, no lo incluyas. No digas cuál es la respuesta correcta. Español con tildes."""
     res = gemini.generate(prompt, schema=SCAN_SCHEMA, temperature=0.2, thinking="minimal", max_tokens=1800,
                           budget=90, call_timeout=60, kind="glosario", local_only=local_only)
     n = 0
     c = db.conn()
     for t in (res.get("terminos") or [])[:4]:
         term = (t.get("termino") or "").strip(" .,;:¿?¡!()«»\"'")
-        if len(term) < 2 or len(term) > 60 or not t.get("definicion"):
+        if len(term) < 2 or len(term) > 60 or bad_def(t.get("definicion")):
             continue
         if not re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", full, re.I):
             continue                               # tiene que aparecer tal cual para poder subrayarlo

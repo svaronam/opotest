@@ -410,7 +410,7 @@ route(/^\/t\/(\d+)$/, async (id) => {
     const okN = t.items.filter((x) => x.is_correct === 1).length;
     $app.innerHTML = topbar(t.session ? "Sesión de hoy" : t.title || "Test", { back: true, right: `${deadline ? `<span class="clock" id="clock" aria-label="Tiempo restante"></span>` : ""}<button class="btn small quiet" id="nav">${inf ? `∞ ${answered()}` : `${pos + 1}/${t.n}`}</button>` }) + `<main>
       ${inf ? `<p class="tiny infline">${answered()} respondidas${answered() ? ` · ${Math.round((100 * okN) / answered())}% de acierto` : ""} · sin final, termina cuando quieras</p>` : `<div class="progress" aria-hidden="true"><i style="width:${(100 * answered()) / t.n}%"></i></div>`}
-      ${sesStrip(t.session)}
+      ${sesStrip(t.session && Object.assign(t.session, { steps: t.session.steps.map((x) => (x.test_id === t.id ? Object.assign(x, { done_n: answered() }) : x)) }))}
       <div class="qmeta">${tags}</div>
       <div class="qtext">${glText(it.text, (it.gl || {}).text)}</div>
       <div class="opts" role="radiogroup">${L.filter((k) => it[k]).map((k) => {
@@ -1621,6 +1621,7 @@ render();
     const sel = window.getSelection();
     const term = sel && sel.toString().trim();
     if (!term || term.length < 2 || term.length > 80 || sel.rangeCount === 0) return clear();
+    if (window.Android && Android.hasNativeWhat) return clear();   // la APK ya lo pone en el menú de Android
     const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     const zone = node && node.closest(ZONES);
     if (!zone || node.closest("textarea, input, .glpop")) return clear();
@@ -1631,9 +1632,24 @@ render();
     if (!btn) { btn = document.createElement("button"); btn.className = "glbtn"; btn.textContent = "¿Qué es?"; document.body.appendChild(btn); }
     btn.onpointerdown = (e) => { e.preventDefault(); show(term, context, rect); };
     btn.style.left = Math.max(8, Math.min(rect.left + rect.width / 2 - 45, window.innerWidth - 100)) + "px";
-    btn.style.top = Math.max(8, rect.top - 44) + "px";
+    // debajo de la selección (encima la tapa el menú de Android «Copiar · Compartir»), dejando sitio a los tiradores
+    const below = rect.bottom + 34;
+    btn.style.top = (below + 44 < window.innerHeight - 80 ? below : Math.max(8, rect.top - 96)) + "px";
   }
   document.addEventListener("selectionchange", () => { clearTimeout(timer); timer = setTimeout(check, 350); });
+  // la APK añade «¿Qué es?» al menú de Android al seleccionar texto y llama a esto
+  window.opoWhat = () => {
+    const sel = window.getSelection();
+    const term = sel && sel.toString().trim();
+    if (!term || term.length < 2 || sel.rangeCount === 0) return;
+    const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+    const zone = (node && node.closest(ZONES)) || document.querySelector("main");
+    const qt = document.querySelector(".qtext");
+    const context = ((zone && zone.textContent) || "").slice(0, 400) + (qt && zone && !zone.contains(qt) ? " | " + qt.textContent.slice(0, 300) : "");
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    show(term.slice(0, 80), context, rect);
+    try { sel.removeAllRanges(); } catch (e) { }
+  };
   document.addEventListener("pointerdown", (e) => { if (pop && !pop.contains(e.target) && e.target !== btn) closePop(); }, true);
   window.addEventListener("hashchange", () => { clear(); closePop(); });
   window.addEventListener("scroll", clear, { passive: true });

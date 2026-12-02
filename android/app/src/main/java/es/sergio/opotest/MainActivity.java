@@ -43,7 +43,15 @@ public class MainActivity extends Activity {
             return;
         }
         root = new FrameLayout(this);
-        web = new WebView(this);
+        web = new WebView(this) {
+            // Añade «¿Qué es?» al menú de Android que sale al seleccionar texto (Copiar · Compartir…)
+            @Override public android.view.ActionMode startActionMode(android.view.ActionMode.Callback cb, int type) {
+                return super.startActionMode(new WhatCallback(cb), type);
+            }
+            @Override public android.view.ActionMode startActionMode(android.view.ActionMode.Callback cb) {
+                return super.startActionMode(new WhatCallback(cb));
+            }
+        };
         root.addView(web);
         setContentView(root);
         // Android 15 dibuja bajo las barras del sistema: dejamos hueco para ellas y para el teclado
@@ -175,6 +183,40 @@ public class MainActivity extends Activity {
         });
     }
 
+    private static final int WHAT_ID = 0x0FA7;
+
+    /** Envuelve el menú de selección del WebView para añadir «¿Qué es?» la primera opción. */
+    private final class WhatCallback extends android.view.ActionMode.Callback2 {
+        private final android.view.ActionMode.Callback inner;
+        WhatCallback(android.view.ActionMode.Callback inner) { this.inner = inner; }
+        private void add(android.view.Menu m) {
+            if (m.findItem(WHAT_ID) == null) m.add(android.view.Menu.NONE, WHAT_ID, 0, "¿Qué es?");
+        }
+        @Override public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+            boolean r = inner.onCreateActionMode(mode, menu);
+            add(menu);
+            return r;
+        }
+        @Override public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
+            boolean r = inner.onPrepareActionMode(mode, menu);
+            add(menu);
+            return true;
+        }
+        @Override public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
+            if (item.getItemId() == WHAT_ID) {
+                web.evaluateJavascript("window.opoWhat && window.opoWhat()", null);
+                mode.finish();
+                return true;
+            }
+            return inner.onActionItemClicked(mode, item);
+        }
+        @Override public void onDestroyActionMode(android.view.ActionMode mode) { inner.onDestroyActionMode(mode); }
+        @Override public void onGetContentRect(android.view.ActionMode mode, android.view.View view, android.graphics.Rect outRect) {
+            if (inner instanceof android.view.ActionMode.Callback2) ((android.view.ActionMode.Callback2) inner).onGetContentRect(mode, view, outRect);
+            else super.onGetContentRect(mode, view, outRect);
+        }
+    }
+
     /** Pinta la barra de estado y la de navegación del color de fondo de la web. */
     private void applyBars(int color, boolean dark) {
         if (root != null) root.setBackgroundColor(color);
@@ -216,5 +258,6 @@ public class MainActivity extends Activity {
         /** Descarga la APK nueva e inicia la instalación. Devuelve "ok" o "permiso" (falta permitir esta fuente). */
         @JavascriptInterface public String installUpdate(String url) { return Updater.start(MainActivity.this, url); }
         @JavascriptInterface public String updateStatus() { return Updater.status(); }
+        @JavascriptInterface public boolean hasNativeWhat() { return true; }
     }
 }
