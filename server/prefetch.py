@@ -130,6 +130,13 @@ def tick():
             except Exception:
                 _state["net_backoff_until"] = now + NET_BACKOFF
 
+    try:                                                     # copia de seguridad nocturna y aviso de versión nueva
+        import backup, updater
+        backup.tick()
+        updater.tick()
+    except Exception:
+        traceback.print_exc()
+
     if now - _state.get("last_blocks", 0) >= 1800:          # preguntas nuevas de una escala bloqueada
         _state["last_blocks"] = now
         try:

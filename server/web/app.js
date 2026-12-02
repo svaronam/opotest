@@ -163,6 +163,7 @@ route(/^\/$/, async () => {
     <section class="todo">
       ${d.open_test ? `<a href="#/t/${d.open_test.id}" class="hot"><span class="n">›</span><span class="t"><b>${d.open_test.kind === "simulacro" ? "Seguir con el simulacro" : "Seguir con el test"}</b><span>${esc(d.open_test.title)} · ${d.open_test.n} preguntas${d.open_test.kind === "simulacro" ? " · el tiempo corre" : ""}</span></span></a>` : ""}
       ${d.open_sp ? `<a href="#/sp/${d.open_sp.id}" class="hot"><span class="n">›</span><span class="t"><b>Seguir con el supuesto</b><span>${esc(d.open_sp.title)} · el tiempo corre</span></span></a>` : ""}
+      ${d.update_available ? `<a href="#/ajustes" class="hot"><span class="n">↑</span><span class="t"><b>Hay una versión nueva de OpoTest</b><span>Actualízala desde Ajustes con un toque</span></span></a>` : ""}
       <a href="#/test/5min" class="five"><span class="n">5′</span><span class="t"><b>Modo 5 minutos</b><span>10 preguntas: falladas de hoy y tus temas más flojos</span></span></a>
       <a href="#/test/repaso" class="${d.review_due ? "hot" : ""}"><span class="n ${d.review_due ? "" : "zero"}">${d.review_due}</span><span class="t"><b>Falladas por repasar</b><span>${d.review_due ? "Toca repasarlas hoy" : d.review_total ? `${d.review_total} en seguimiento, ninguna para hoy` : "Aún no hay fallos que repasar"}</span></span></a>
       <a href="#/test/nuevas" class="${d.new_questions ? "hot" : ""}"><span class="n ${d.new_questions ? "" : "zero"}">${d.new_questions}</span><span class="t"><b>Preguntas nuevas</b><span>${d.new_questions ? "Generadas con IA, sin hacer" : "Se generan cada mañana"}</span></span></a>
@@ -1413,6 +1414,15 @@ route(/^\/ajustes$/, async () => {
       <p class="small muted">Sin clave, la app busca en DuckDuckGo y Wikipedia, pero DuckDuckGo bloquea a ratos las búsquedas automáticas. Con una clave gratuita de Tavily (app.tavily.com, 1.000 búsquedas al mes y sin tarjeta) las búsquedas son estables y se pueden precargar.</p>
       <label class="field"><span>Clave de Tavily ${s.tavily_key_set ? `(guardada, acaba en ${esc(s.tavily_key_hint)} · ${s.tavily_used} usadas este mes)` : "(sin configurar)"}</span><input type="password" id="tkey" placeholder="${s.tavily_key_set ? "Déjala vacía para mantenerla; «-» para borrarla" : "tvly-…"}" autocomplete="off"></label>
     </section>
+    <section class="sheet"><h2>Actualizaciones</h2><div id="upd"><span class="spinner"></span></div></section>
+    <section class="sheet"><h2>Copias de seguridad</h2><div id="bk"><span class="spinner"></span></div>
+      <details class="adv"><summary>Copiar también a otro equipo</summary>
+        <p class="small muted">Para no perder nada si se estropea la tarjeta SD, la copia puede enviarse cada noche a otro equipo por SSH, por ejemplo tu otra Raspberry. Escribe <b>usuario@equipo:carpeta</b> y autoriza esta clave en ese equipo (una línea en <code>~/.ssh/authorized_keys</code>):</p>
+        <label class="field"><span>Destino</span><input type="text" data-k="backup_remote" value="${esc(s.backup_remote || "")}" placeholder="sergio@homelab1:opotest-backups"></label>
+        <div class="row"><button class="btn quiet small grow" id="bkkey">Ver clave de esta Raspberry</button><button class="btn quiet small grow" id="bkrt">Probar envío</button></div>
+        <pre class="tiny" id="bkkeyv" style="white-space:pre-wrap;word-break:break-all;margin-top:8px"></pre>
+        <div class="row">${num("backup_keep", "Copias que se guardan", 2, 30)}${num("backup_hour", "Hora de la copia", 0, 23)}</div>
+      </details></section>
     <section class="sheet"><h2>Avisos y aplicación</h2>
       <div class="row wrap"><button class="btn quiet grow" id="dg">Diagnóstico</button></div><div id="dgo" class="small" style="margin:8px 0 12px"></div>
       <div class="row wrap"><button class="btn quiet grow" id="tn">Probar notificación</button>${isAndroid ? `<button class="btn quiet grow" id="srv">Cambiar servidor</button>` : ""}</div>
@@ -1421,6 +1431,7 @@ route(/^\/ajustes$/, async () => {
     </section>
     <button class="btn block" id="save">Guardar cambios</button><p></p></main>`;
   drawEscalas($app.querySelector("#escsA"));
+  drawBackup(); drawUpdate();
   $app.querySelector("#save").onclick = async () => {
     const body = {};
     $app.querySelectorAll("[data-k]").forEach((el) => (body[el.dataset.k] = el.value));
@@ -1542,3 +1553,61 @@ render();
   window.addEventListener("hashchange", () => { clear(); closePop(); });
   window.addEventListener("scroll", clear, { passive: true });
 })();
+
+/* ------------------------------------------------------------------ copias y actualizaciones */
+const fmtMB = (b) => b > 1048576 ? `${String(Math.round(b / 104857.6) / 10).replace(".", ",")} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+function openDownload(path) {
+  const url = location.origin + path + (token() ? (path.includes("?") ? "&" : "?") + tokq() : "");
+  if (isAndroid && window.Android.openExternal) window.Android.openExternal(url); else location.href = url;
+}
+async function drawBackup() {
+  const el = document.getElementById("bk"); if (!el) return;
+  let b; try { b = await api("/backup"); } catch (e) { el.innerHTML = `<p class="err small">${esc(e.message)}</p>`; return; }
+  const last = b.last || {}, rl = b.remote_last || {};
+  el.innerHTML = `<p class="small">${last.at ? (last.ok === false ? `<span class="err">La última copia falló (${esc(last.at)}): ${esc(last.error || "")}</span>` : `Última copia: <b>${esc(last.at)}</b>`) : "Aún no hay copias."} Se hace sola cada noche a las ${b.hour}:00 y se guardan las últimas ${b.keep}.</p>
+    ${b.remote ? `<p class="tiny">Otro equipo (${esc(b.remote)}): ${rl.at ? (rl.ok ? `copiada ${esc(rl.at)}` : `<span class="err">falló ${esc(rl.at)}: ${esc(rl.error || "")}</span>`) : "aún sin enviar"}</p>` : `<p class="tiny">Solo en esta Raspberry. Para protegerte de que se estropee la tarjeta, descarga una de vez en cuando o configura «Copiar también a otro equipo».</p>`}
+    ${b.restored && b.restored.at ? `<p class="tiny">Restaurada «${esc(b.restored.name)}» el ${esc(b.restored.at)}.</p>` : ""}
+    <div class="row" style="margin:8px 0"><button class="btn small grow" id="bknow">Hacer copia ahora</button></div>
+    ${b.files.length ? `<div>${b.files.map((f) => `<div class="esc-row"><span class="grow small">${esc(f.at)}${f.name.includes("antes-de") ? ` <span class="tiny">(${f.name.includes("restaurar") ? "antes de restaurar" : "antes de actualizar"})</span>` : ""}<span class="tiny"> · ${fmtMB(f.size)}</span></span>
+      <button class="btn small quiet" data-dl="${esc(f.name)}">Descargar</button><button class="btn small quiet" data-rs="${esc(f.name)}">Restaurar</button></div>`).join("")}</div>` : ""}
+    <p class="tiny">Espacio libre en la Raspberry: ${Number(b.free_mb).toLocaleString("es-ES")} MB.</p>`;
+  el.querySelector("#bknow").onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = `<span class="spinner"></span> Haciendo copia…`; try { await api("/backup/now", { body: {}, timeout: 300000 }); toast("Copia hecha"); } catch (err) { toast(err.message); } drawBackup(); };
+  el.querySelectorAll("[data-dl]").forEach((x) => x.onclick = () => openDownload("/api/backup/file/" + encodeURIComponent(x.dataset.dl)));
+  el.querySelectorAll("[data-rs]").forEach((x) => x.onclick = () => modal(`<h2>¿Restaurar esta copia?</h2>
+      <p class="small muted">Tu progreso volverá a como estaba el <b>${esc(x.parentElement.querySelector(".small").firstChild.textContent)}</b>. Antes se guarda una copia de lo actual, por si te arrepientes. El servidor se reinicia y tarda unos segundos.</p>
+      <div class="stack" style="margin-top:12px"><button class="btn block" id="ok">Restaurar</button><button class="btn quiet block" id="no">Cancelar</button></div>`, (box, close) => {
+      box.querySelector("#no").onclick = close;
+      box.querySelector("#ok").onclick = async () => { box.querySelector("#ok").disabled = true; try { await api("/backup/restore", { body: { name: x.dataset.rs } }); close(); waitRestart("Restaurando la copia…"); } catch (e) { toast(e.message); close(); } };
+    }));
+  const kb = document.getElementById("bkkey");
+  kb && (kb.onclick = async () => { try { const r = await api("/backup/pubkey"); document.getElementById("bkkeyv").textContent = r.key; } catch (e) { toast(e.message); } });
+  const rt = document.getElementById("bkrt");
+  rt && (rt.onclick = async () => {
+    rt.disabled = true; rt.innerHTML = `<span class="spinner"></span>`;
+    try { const inp = document.querySelector('[data-k="backup_remote"]'); await api("/settings", { body: { backup_remote: inp.value.trim() } }); await api("/backup/remote_test", { body: {}, timeout: 1800000 }); } catch (e) { toast(e.message); }
+    rt.disabled = false; rt.textContent = "Probar envío"; drawBackup();
+  });
+}
+async function drawUpdate(check = false) {
+  const el = document.getElementById("upd"); if (!el) return;
+  let st;
+  try { st = check ? await api("/update/check", { timeout: 600000 }) : (await api("/backup")).update; } catch (e) { el.innerHTML = `<p class="small err">${esc(e.message)}</p><button class="btn small quiet" id="updc">Buscar actualizaciones</button>`; el.querySelector("#updc").onclick = () => drawUpdate(true); return; }
+  st = st || {};
+  el.innerHTML = `<p class="small">Versión instalada: <b>${esc(st.current || "desconocida")}</b>${st.checked ? ` · comprobado ${esc(st.checked)}` : ""}</p>
+    ${st.available ? `<p class="small"><b>Hay una versión nueva (${esc(st.latest)}).</b></p>${(st.changes || []).length ? `<ul class="small" style="margin:6px 0 0 18px">${st.changes.slice(0, 12).map((c) => `<li>${esc(c.text)} <span class="tiny">${esc(c.date || "")}</span></li>`).join("")}</ul>` : ""}` : st.checked ? `<p class="small muted">Tienes la última versión.</p>` : ""}
+    <div class="row" style="margin-top:10px"><button class="btn small quiet grow" id="updc">Buscar actualizaciones</button>${st.available ? `<button class="btn small grow" id="upda">Actualizar ahora</button>` : ""}</div>
+    <p class="tiny">Descarga el código de tu GitHub en la Raspberry y la reinicia. Tus datos no se tocan y antes se hace una copia de seguridad. La APK del móvil se sigue actualizando aparte.</p>`;
+  el.querySelector("#updc").onclick = async (e) => { e.target.disabled = true; e.target.innerHTML = `<span class="spinner"></span> Buscando…`; drawUpdate(true); };
+  const ua = el.querySelector("#upda");
+  ua && (ua.onclick = async () => { ua.disabled = true; ua.innerHTML = `<span class="spinner"></span> Actualizando…`; try { await api("/update/apply", { body: {}, timeout: 900000 }); waitRestart("Reiniciando con la versión nueva…"); } catch (e) { toast(e.message); ua.disabled = false; ua.textContent = "Actualizar ahora"; } });
+}
+function waitRestart(msg) {
+  $app.innerHTML = topbar("Un momento", {}) + `<main><div class="empty"><span class="spinner"></span><p>${esc(msg)}</p></div></main>`;
+  const t0 = Date.now();
+  const tick = async () => {
+    await new Promise((r) => setTimeout(r, 3000));
+    try { await api("/health", { timeout: 4000 }); toast("Listo"); location.replace(location.pathname + "?r=" + Date.now() + "#/ajustes"); }
+    catch (e) { if (Date.now() - t0 < 180000) tick(); else $app.querySelector("main").innerHTML = `<div class="empty err">El servidor tarda en volver. Espera un poco y recarga la app.</div>`; }
+  };
+  tick();
+}

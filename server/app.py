@@ -21,7 +21,9 @@ import logic
 import sources
 import gemini
 import prefetch
+import backup
 import extras
+import updater
 import local_ai
 import precarga_local
 import glosario
@@ -319,6 +321,46 @@ def ia_gemini(req, body):
     return precarga_local.status()
 
 
+# ---------------------------------------------------------------- copias y actualizaciones
+def backup_status(req, body):
+    return {**backup.status(), "update": updater.cached(), "deployed": updater.deployed()[:7]}
+
+
+def backup_now(req, body):
+    name = backup.make()
+    return {"name": name, **backup.status()}
+
+
+def backup_file(req, body):
+    p = backup.path_of(req.path_params["name"])
+    return FileResponse(p, media_type="application/gzip", filename=os.path.basename(p))
+
+
+def backup_restore(req, body):
+    return backup.request_restore(body.get("name", ""))
+
+
+def backup_pubkey(req, body):
+    return {"key": backup.ssh_pubkey()}
+
+
+def backup_remote_test(req, body):
+    name = (backup.list_files() or [{}])[0].get("name")
+    if not name:
+        name = backup.make()
+        return {"name": name, "note": "Copia hecha; se está enviando"}
+    backup.copy_remote(name)
+    return backup.status()
+
+
+def update_check(req, body):
+    return updater.check()
+
+
+def update_apply(req, body):
+    return updater.apply()
+
+
 def fichas_generate(req, body):
     if not db.load_config().get("gemini_api_key"):
         raise ValueError("Configura primero la API key de Gemini")
@@ -423,7 +465,7 @@ def notif_list(req, body):
     return {"items": db.q("SELECT * FROM notifications ORDER BY id DESC LIMIT 50")}
 
 
-SETTINGS_KEYS = ["local_llm_url", "local_llm_model", "local_llm_ctx", "local_llm_uses", "gemini_model", "gemini_fallback_models", "daily_goal", "daily_new_questions", "daily_gen_hour",
+SETTINGS_KEYS = ["backup_remote", "backup_keep", "backup_hour", "local_llm_url", "local_llm_model", "local_llm_ctx", "local_llm_uses", "gemini_model", "gemini_fallback_models", "daily_goal", "daily_new_questions", "daily_gen_hour",
                  "review_reminder_hour", "goal_reminder_hour", "default_escala", "ai_prefetch_daily", "net_prefetch_daily",
                  "batch_enabled", "batch_max_requests", "batch_model", "batch_net_nightly", "batch_start_hour", "batch_end_hour",
                  "fichas_daily_requests", "sim_questions", "sim_minutes", "target_retention",
@@ -456,7 +498,7 @@ def settings_save(req, body):
             if k in ("daily_goal", "daily_new_questions", "daily_gen_hour", "review_reminder_hour", "goal_reminder_hour",
                      "ai_prefetch_daily", "net_prefetch_daily", "batch_max_requests", "batch_net_nightly",
                      "batch_start_hour", "batch_end_hour", "fichas_daily_requests", "sim_questions", "sim_minutes",
-                     "sp_minutes", "sp_extract_daily", "leyes_daily_requests", "local_llm_ctx"):
+                     "sp_minutes", "sp_extract_daily", "leyes_daily_requests", "local_llm_ctx", "backup_keep", "backup_hour"):
                 v = int(v)
             if k == "target_retention":
                 v = max(0.75, min(0.97, float(v)))
@@ -582,6 +624,14 @@ routes = [
     R("/api/mapa", mapa),
     R("/api/widget", widget_data),
     R("/api/fichas", fichas_list),
+    R("/api/backup", backup_status),
+    R("/api/backup/now", backup_now, ["POST"]),
+    R("/api/backup/file/{name}", backup_file),
+    R("/api/backup/restore", backup_restore, ["POST"]),
+    R("/api/backup/pubkey", backup_pubkey),
+    R("/api/backup/remote_test", backup_remote_test, ["POST"]),
+    R("/api/update/check", update_check),
+    R("/api/update/apply", update_apply, ["POST"]),
     R("/api/ia/estado", ia_estado),
     R("/api/ia/pausa", ia_pausa, ["POST"]),
     R("/api/ia/activa", ia_activa),
@@ -641,6 +691,9 @@ def _scheduler():
 
 
 def _startup():
+    restored = backup.apply_pending_restore()          # una restauración pedida desde Ajustes se aplica al arrancar
+    if restored:
+        print("Restaurada la copia", restored, flush=True)
     db.init()
     if not db.scalar("SELECT COUNT(*) FROM questions"):
         import importer

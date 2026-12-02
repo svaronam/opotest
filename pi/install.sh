@@ -53,7 +53,7 @@ echo "   $(listening_ports | tr '\n' ' ')"
 
 echo "-> Paquetes del sistema (te pedirá la contraseña de sudo)"
 sudo apt-get update -qq
-sudo apt-get install -y -qq python3-venv python3-pip poppler-utils tesseract-ocr tesseract-ocr-spa sqlite3 >/dev/null
+sudo apt-get install -y -qq python3-venv python3-pip poppler-utils tesseract-ocr tesseract-ocr-spa sqlite3 git >/dev/null
 
 echo "-> Entorno de Python"
 if [ ! -d "$APP/venv" ]; then
@@ -62,7 +62,7 @@ fi
 "$APP/venv/bin/pip" install -q --upgrade pip
 "$APP/venv/bin/pip" install -q "starlette>=0.40" "uvicorn>=0.30"
 
-mkdir -p "$APP/temario/A1" "$APP/temario/A2" "$APP/temario/SP" "$APP/server/var" "$APP/server/web/vendor"
+mkdir -p "$APP/temario/A1" "$APP/temario/A2" "$APP/temario/SP" "$APP/server/var" "$APP/server/web/vendor" "$APP/backups"
 
 echo "-> Visor de PDF (pdf.js) en local"
 PDFJS=https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38

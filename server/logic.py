@@ -390,6 +390,7 @@ def home():
         "total_questions": db.scalar("SELECT COUNT(*) FROM questions WHERE disabled=0"),
         "ia_questions": db.scalar("SELECT COUNT(*) FROM questions WHERE origin='ia' AND disabled=0"),
         "open_test": db.q1("SELECT id,title,n,kind FROM tests WHERE finished_at IS NULL ORDER BY id DESC LIMIT 1"),
+        "update_available": bool(json.loads(db.kv_get("update_check", "{}") or "{}").get("available")),
         "open_sp": db.q1("""SELECT a.id, c.title FROM sp_attempts a JOIN sp_cases c ON c.id=a.case_id
                             WHERE a.status='abierto' ORDER BY a.id DESC LIMIT 1"""),
         "fichas_due": db.scalar("SELECT COUNT(*) FROM fichas WHERE due<=?", (t,)) or 0,

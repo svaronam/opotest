@@ -13,6 +13,7 @@ Plataforma de **tests de aprendizaje continuo** para las oposiciones TIC de la A
 - **Leyes por artículos**: descarga del texto consolidado vigente desde la API de datos abiertos del BOE, troceo por artículos y preguntas literales generadas por IA con cita del artículo.
 - **Precarga continua y glosario**: con el PC encendido se precargan explicaciones con esquema y definiciones de términos, que se muestran subrayados en el enunciado y las opciones; pantalla de estado con barras de progreso y pausa.
 - **Bloqueo de escalas**: excluir de golpe todas las preguntas de A1, A2 o C1.
+- **Copias de seguridad y actualización desde la app**: copia nocturna de la base de datos (con envío opcional a otro equipo por SSH y restauración en un toque) y actualización del servidor con `git pull` desde Ajustes.
 - **IA local opcional**: la Raspberry puede delegar parte del trabajo de IA en un modelo de Ollama en un PC con GPU a través de Tailscale, con Gemini como respaldo automático.
 - **Modo 5 minutos y widget de Android** con el progreso del día y acceso directo a una sesión corta.
 - **Revisión con tres fuentes** en cada pregunta: fragmentos del temario con las palabras resaltadas, resultados de búsqueda y una explicación generada por IA que valida la respuesta del banco.
