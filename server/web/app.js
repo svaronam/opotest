@@ -1380,25 +1380,29 @@ route(/^\/ajustes$/, async () => {
       <div class="row">${num("sp_extract_daily", "Documentos de supuestos leídos por la IA al día", 0, 100)}${num("leyes_daily_requests", "Tandas de preguntas de leyes al día (8 cada una)", 0, 50)}</div>
       <div class="row">${num("daily_gen_hour", "Hora de generación", 0, 23)}${num("review_reminder_hour", "Aviso de repaso", 0, 23)}${num("goal_reminder_hour", "Aviso de mínimo", 0, 23)}</div>
     </section>
-    <section class="sheet"><h2>Inteligencia artificial (Gemini)</h2>
-      <p class="small muted">Consigue una API key gratuita en aistudio.google.com → Get API key.</p>
-      <label class="field"><span>API key ${s.gemini_api_key_set ? `(guardada, acaba en ${esc(s.gemini_api_key_hint)})` : "(sin configurar)"}</span><input type="password" id="key" placeholder="${s.gemini_api_key_set ? "Déjala vacía para mantenerla" : "AIza…"}" autocomplete="off"></label>
-      <label class="field"><span>Modelo</span><input type="text" data-k="gemini_model" value="${esc(s.gemini_model)}"></label>
-      <label class="field"><span>Modelos de reserva (separados por comas)</span><input type="text" data-k="gemini_fallback_models" value="${esc((s.gemini_fallback_models || []).join(", "))}"></label>
-      <div class="row"><button class="btn quiet grow" id="tai">Probar la IA</button></div><p class="small" id="taist"></p>
-    </section>
-    <section class="sheet"><h2>IA local en tu PC (gratis)</h2>
+    <section class="sheet"><h2>Inteligencia artificial</h2>
       <a class="btn block" href="#/estado-ia" style="margin-bottom:8px">Estado de la IA y precarga</a>
-      <div class="row" style="margin-bottom:10px">${s.local_llm_url ? `<button class="btn quiet grow" id="lpz">${s.local_paused ? "Encender portátil" : "Apagar portátil"}</button>` : ""}<button class="btn quiet grow" id="gpz">${s.gemini_off ? "Encender Gemini" : "Apagar Gemini"}</button></div>
-      <p class="small muted">Con Ollama en tu portátil, la Raspberry le manda por Tailscale lo que elijas aquí. Si el PC está apagado o falla, se usa Gemini como siempre. Prepáralo con <b>pc\\ia_local.ps1</b>.</p>
-      <label class="field"><span>Dirección del PC (IP de Tailscale)</span><input type="text" data-k="local_llm_url" value="${esc(s.local_llm_url || "")}" placeholder="http://100.x.y.z:11434"></label>
-      <div class="row"><label class="field grow"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
-        <label class="field"><span>Contexto</span><select data-k="local_llm_ctx">${[4096, 6144, 8192, 12288].map((v) => `<option value="${v}" ${(+s.local_llm_ctx || 8192) === v ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
-      <p class="tiny">Si en el PC «ollama ps» no dice «100% GPU», baja el contexto.</p>
-      <div class="field"><span>Usar la IA local para</span><div class="chips" id="luses">${[["glosario", "«¿Qué es?»"], ["explicaciones", "Explicaciones, esquemas y precarga"], ["fichas", "Fichas"], ["preguntas", "Preguntas nuevas y de leyes"], ["supuestos", "Catálogo y supuestos nuevos"]].map(([k, t]) => `<label class="chip"><input type="checkbox" value="${k}" ${(s.local_llm_uses || []).includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
-      <input type="hidden" data-k="local_llm_uses" id="lusesv" value="${esc((s.local_llm_uses || []).join(","))}">
-      <p class="tiny">La corrección de supuestos (con tus fotos) sigue siempre en Gemini.</p>
-      <div class="row"><button class="btn quiet grow" id="tloc">Probar el PC</button></div><p class="small" id="tlocst"></p>
+      <div class="row">${s.local_llm_url ? `<button class="btn small quiet grow" id="lpz">${s.local_paused ? "Encender portátil" : "Apagar portátil"}</button>` : ""}<button class="btn small quiet grow" id="gpz">${s.gemini_off ? "Encender Gemini" : "Apagar Gemini"}</button></div>
+      <p class="tiny" style="margin-top:8px">${s.gemini_api_key_set ? "Gemini: clave guardada" : "Gemini: <b>sin clave</b>"} · ${s.local_llm_url ? "Portátil: " + esc(s.local_llm_model || "qwen2.5:14b") : "Portátil: sin configurar"}</p>
+      <details class="adv" ${s.gemini_api_key_set ? "" : "open"}><summary>Gemini: clave y modelos</summary>
+        <p class="small muted">Consigue una API key gratuita en aistudio.google.com → Get API key.</p>
+        <label class="field"><span>API key ${s.gemini_api_key_set ? `(guardada, acaba en ${esc(s.gemini_api_key_hint)})` : "(sin configurar)"}</span><input type="password" id="key" placeholder="${s.gemini_api_key_set ? "Déjala vacía para mantenerla" : "AIza…"}" autocomplete="off"></label>
+        <div class="row"><button class="btn quiet grow" id="tai">Probar la IA</button></div><p class="small" id="taist"></p>
+        <p class="tiny">«Probar la IA» elige solo los mejores modelos disponibles. Solo cámbialos si sabes lo que haces.</p>
+        <label class="field"><span>Modelo</span><input type="text" data-k="gemini_model" value="${esc(s.gemini_model)}"></label>
+        <label class="field"><span>Modelos de reserva (separados por comas)</span><input type="text" data-k="gemini_fallback_models" value="${esc((s.gemini_fallback_models || []).join(", "))}"></label>
+      </details>
+      <details class="adv" ${s.local_llm_url ? "" : "open"}><summary>Portátil: dirección, modelo y qué hace</summary>
+        <p class="small muted">Con Ollama en tu portátil, la Raspberry le manda por Tailscale lo que elijas aquí. Si el PC está apagado o falla, se usa Gemini. Prepáralo con <b>pc\\ia_local.ps1</b>.</p>
+        <label class="field"><span>Dirección del PC (IP de Tailscale)</span><input type="text" data-k="local_llm_url" value="${esc(s.local_llm_url || "")}" placeholder="http://100.x.y.z:11434"></label>
+        <div class="row"><label class="field grow"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
+          <label class="field"><span>Contexto</span><select data-k="local_llm_ctx">${[4096, 6144, 8192, 12288].map((v) => `<option value="${v}" ${(+s.local_llm_ctx || 8192) === v ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
+        <p class="tiny">Si en el PC «ollama ps» no dice «100% GPU», baja el contexto.</p>
+        <div class="field"><span>Usar el portátil para</span><div class="chips" id="luses">${[["glosario", "«¿Qué es?»"], ["explicaciones", "Explicaciones, esquemas y precarga"], ["fichas", "Fichas"], ["preguntas", "Preguntas nuevas y de leyes"], ["supuestos", "Catálogo y supuestos nuevos"]].map(([k, t]) => `<label class="chip"><input type="checkbox" value="${k}" ${(s.local_llm_uses || []).includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div></div>
+        <input type="hidden" data-k="local_llm_uses" id="lusesv" value="${esc((s.local_llm_uses || []).join(","))}">
+        <p class="tiny">Lo no marcado también lo hace el portátil cuando Gemini está apagada o sin cuota. La corrección de supuestos (con tus fotos) siempre espera a Gemini.</p>
+        <div class="row"><button class="btn quiet grow" id="tloc">Probar el PC</button></div><p class="small" id="tlocst"></p>
+      </details>
     </section>
     <section class="sheet"><h2>Búsqueda en Internet (Tavily)</h2>
       <p class="small muted">Sin clave, la app busca en DuckDuckGo y Wikipedia, pero DuckDuckGo bloquea a ratos las búsquedas automáticas. Con una clave gratuita de Tavily (app.tavily.com, 1.000 búsquedas al mes y sin tarjeta) las búsquedas son estables y se pueden precargar.</p>
