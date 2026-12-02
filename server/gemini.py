@@ -98,6 +98,14 @@ def usage_today():
         return {}
 
 
+def gemini_off():
+    return db.kv_get("gemini_off", "0") == "1"
+
+
+def set_gemini(on):
+    db.kv_set("gemini_off", "0" if on else "1")
+
+
 def quota_ok_for_background():
     """¿Conviene gastar cuota en algo no pedido (precarga)? No si el modelo principal está bloqueado o hubo 429 hace poco."""
     cfg = db.load_config()
@@ -107,6 +115,8 @@ def quota_ok_for_background():
             return True                # el PC está encendido: lo de fondo puede ir a la IA local
     except Exception:
         pass
+    if gemini_off():
+        return False
     pool = _background_models(cfg)
     blocked = blocked_models()
     if all(m in blocked for m in pool):
@@ -271,6 +281,9 @@ def generate(prompt, schema=None, temperature=0.7, system=None, max_tokens=8192,
             return out
         except Exception as e:
             _log(kind, "local:" + str(cfg.get("local_llm_model")), time.time() - t0, False, f"falló, se usa Gemini ({e})")
+    if gemini_off():
+        raise GeminiError("No hay ninguna IA encendida: Gemini está apagada y el portátil no está disponible "
+                          "para esto. Enciende una en Estado de la IA.")
     key = (cfg.get("gemini_api_key") or "").strip()
     if not key:
         raise GeminiError("Falta la API key de Gemini (Ajustes → IA).")

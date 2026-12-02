@@ -401,7 +401,28 @@ function afterAnswer(it) {
     ${readyLine(it)}
     ${sourcesBlock(it)}`;
 }
+/* qué IA se usa ahora: se enseña en pequeño en los tests */
+const IA_ACT = { t: 0, v: null, p: null };
+async function iaActive() {
+  if (IA_ACT.v && Date.now() - IA_ACT.t < 30000) return IA_ACT.v;
+  if (!IA_ACT.p) IA_ACT.p = api("/ia/activa").then((v) => { IA_ACT.v = v; IA_ACT.t = Date.now(); return v; }).finally(() => { IA_ACT.p = null; });
+  return IA_ACT.p;
+}
+async function fillEngine(root = document) {
+  const els = root.querySelectorAll(".ia-engine:not([data-done])");
+  if (!els.length) return;
+  let a; try { a = await iaActive(); } catch (e) { return; }
+  const html = a.engine === "local" ? `<span class="eng on"></span>IA: portátil (${esc(a.model || "local")})`
+    : a.engine === "gemini" ? `<span class="eng on"></span>IA: Gemini`
+    : a.engine === "local-parcial" ? `<span class="eng warn"></span>IA: el portátil solo hace definiciones y fichas · <a href="#/estado-ia">enciende Gemini</a>`
+    : `<span class="eng off"></span>Ninguna IA encendida · <a href="#/estado-ia">enciende una</a>`;
+  els.forEach((e) => { e.innerHTML = html; e.dataset.done = "1"; e.classList.toggle("err", a.engine === "none"); });
+}
 function readyLine(it) {
+  setTimeout(() => fillEngine(), 0);
+  return readyLine0(it) + `<p class="tiny ia-engine"></p>`;
+}
+function readyLine0(it) {
   const r = it.ready || {};
   const have = [r.ia && "IA", r.internet && "Internet"].filter(Boolean);
   if (!have.length) return `<p class="tiny ready-line">Sin precargar: IA e Internet tardarán unos segundos.</p>`;
@@ -1251,13 +1272,26 @@ route(/^\/estado-ia$/, async () => {
   const fmtN = (n) => Number(n || 0).toLocaleString("es-ES");
   const fmtH = (h) => h == null ? "" : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${String(Math.round(h * 10) / 10).replace(".", ",")} h` : `${Math.round(h / 24)} días`;
   const topHtml = (d) => {
-    const pc = d.pc || {};
-    const state = !pc.configured ? ["", "Sin configurar: pon la dirección de tu PC en Ajustes → IA local"]
-      : d.paused ? ["pause", "Apagada desde la app: el portátil queda libre (gráfica y memoria). Todo va a Gemini."] : pc.ok ? ["on", d.job ? `Trabajando: ${d.job}` : "Conectado"] : ["off", `Sin conexión (${pc.why || "PC apagado"}). Se usa Gemini.`];
-    return `<div class="row"><span class="grow"><span class="pcdot ${state[0]}"></span><b>Portátil · ${esc(pc.model || "IA local")}</b></span>
-        ${pc.configured ? `<button class="btn small ${d.paused ? "" : "quiet"}" id="pz">${d.paused ? "Encender" : "Apagar"}</button>` : `<a class="btn small" href="#/ajustes">Configurar</a>`}</div>
-      <p class="small muted" style="margin-top:6px">${esc(state[1])}${d.errors ? ` · <span class="err">${d.errors} errores seguidos: ${esc(d.last_error)}</span>` : ""}</p>
-      ${pc.configured ? `<p class="tiny">Precarga continua mientras el portátil esté encendido. Hace: ${(d.uses || []).map((u) => ({ glosario: "definiciones", explicaciones: "explicaciones y esquemas", fichas: "fichas", preguntas: "preguntas nuevas", supuestos: "supuestos" })[u] || u).join(", ") || "nada (elige en Ajustes)"}.${pc.ok ? ` ${pc.today} peticiones hoy.` : ""}</p>` : ""}`;
+    const pc = d.pc || {}, ac = d.active || { gemini: {}, local: {} }, g = ac.gemini || {};
+    const lstate = !pc.configured ? ["", "Sin configurar", "Pon la dirección de tu PC en Ajustes → IA local."]
+      : d.paused ? ["pause", "Apagada", "El portátil queda libre (gráfica y memoria)."]
+      : pc.ok ? ["on", "Encendida", d.job ? `Trabajando: ${d.job}` : "Conectada, sin trabajo pendiente."]
+      : ["off", "Sin conexión", pc.why || "Portátil apagado o dormido."];
+    const gstate = !g.key ? ["", "Sin clave", "Pon tu API key en Ajustes → IA."]
+      : !g.on ? ["pause", "Apagada", "No se gasta nada de cuota."]
+      : (g.blocked || []).length ? ["on", "Encendida", `${g.today || 0} peticiones hoy · sin cuota: ${g.blocked.join(", ")}`]
+      : ["on", "Encendida", `${g.today || 0} peticiones hoy`];
+    const using = ac.engine === "local" ? "Ahora se usa el portátil" : ac.engine === "gemini" ? (pc.ok && !d.paused ? "Ahora se usa Gemini para las explicaciones (el portátil hace lo que elegiste)" : "Ahora se usa Gemini") : ac.engine === "local-parcial" ? "El portátil solo hace lo que elegiste en Ajustes; lo demás no funcionará" : "Ninguna IA encendida: las explicaciones y definiciones no funcionarán";
+    return `<div class="engines">
+      <div class="engine"><div><span class="pcdot ${lstate[0]}"></span><b>Portátil</b></div>
+        <p class="small"><b>${lstate[1]}</b></p><p class="tiny">${esc(pc.model || "qwen2.5:14b")} · ${esc(lstate[2])}</p>
+        ${pc.configured ? `<button class="btn small block ${d.paused ? "" : "quiet"}" id="pz">${d.paused ? "Encender" : "Apagar"}</button>` : `<a class="btn small block" href="#/ajustes">Configurar</a>`}</div>
+      <div class="engine"><div><span class="pcdot ${gstate[0]}"></span><b>Gemini</b></div>
+        <p class="small"><b>${gstate[1]}</b></p><p class="tiny">En la nube · ${esc(gstate[2])}</p>
+        ${g.key ? `<button class="btn small block ${g.on ? "quiet" : ""}" id="gz">${g.on ? "Apagar" : "Encender"}</button>` : `<a class="btn small block" href="#/ajustes">Configurar</a>`}</div>
+    </div>
+    <p class="small ${ac.engine === "none" ? "err" : "muted"}" style="margin-top:10px">${esc(using)}.${d.errors ? ` <span class="err">${d.errors} errores seguidos en el portátil: ${esc(d.last_error)}</span>` : ""}</p>
+    ${pc.configured ? `<p class="tiny">Precarga del portátil: ${(d.uses || []).map((u) => ({ glosario: "definiciones", explicaciones: "explicaciones y esquemas", fichas: "fichas", preguntas: "preguntas nuevas", supuestos: "supuestos" })[u] || u).join(", ") || "nada (elige en Ajustes)"}.${pc.ok ? ` ${pc.today} peticiones hoy.` : ""}</p>` : ""}`;
   };
   const barHtml = (key, label, pct, sub) => `<div class="iabar ${pct >= 100 ? "done" : ""}" data-bar="${key}"><div class="row"><span class="grow small"><b>${esc(label)}</b></span><b class="pv">${label.includes("hoy") ? sub.head : String(pct).replace(".", ",") + " %"}</b></div>
       <div class="meter"><i style="width:${Math.min(100, pct)}%"></i></div><p class="tiny sv">${sub.text}</p></div>`;
@@ -1270,7 +1304,9 @@ route(/^\/estado-ia$/, async () => {
   const foot = (d) => `${fmtN(d.glossary_terms)} términos con definición (los verás subrayados en rosa) · ${fmtN(d.fichas.total)} fichas${d.fichas.pending ? `, ${d.fichas.pending} falladas sin ficha` : ""}${d.blocked.length ? ` · sin contar ${d.blocked.join(" y ")} (bloqueada${d.blocked.length > 1 ? "s" : ""})` : ""}.`;
   const wire = (d) => {
     const pz = $app.querySelector("#pz");
-    pz && (pz.onclick = async () => { pz.disabled = true; try { const n = await api("/ia/pausa", { body: { paused: !d.paused } }); toast(n.paused ? "IA del portátil apagada" : "IA del portátil encendida"); update(n); } catch (e) { toast(e.message); pz.disabled = false; } });
+    pz && (pz.onclick = async () => { pz.disabled = true; try { const n = await api("/ia/pausa", { body: { paused: !d.paused } }); toast(n.paused ? "IA del portátil apagada" : "IA del portátil encendida"); IA_ACT.t = 0; update(n); } catch (e) { toast(e.message); pz.disabled = false; } });
+    const gz = $app.querySelector("#gz");
+    gz && (gz.onclick = async () => { gz.disabled = true; const on = !(d.active && d.active.gemini.on); try { const n = await api("/ia/gemini", { body: { on } }); toast(on ? "Gemini encendida" : "Gemini apagada"); IA_ACT.t = 0; update(n); } catch (e) { toast(e.message); gz.disabled = false; } });
   };
   // se actualiza en su sitio: nada se vacía ni parpadea
   const update = (d) => {
@@ -1351,7 +1387,8 @@ route(/^\/ajustes$/, async () => {
       <div class="row"><button class="btn quiet grow" id="tai">Probar la IA</button></div><p class="small" id="taist"></p>
     </section>
     <section class="sheet"><h2>IA local en tu PC (gratis)</h2>
-      <div class="row" style="margin-bottom:10px"><a class="btn grow" href="#/estado-ia">Estado de la IA y precarga</a>${s.local_llm_url ? `<button class="btn quiet" id="lpz">${s.local_paused ? "Encender IA del portátil" : "Apagar IA del portátil"}</button>` : ""}</div>
+      <a class="btn block" href="#/estado-ia" style="margin-bottom:8px">Estado de la IA y precarga</a>
+      <div class="row" style="margin-bottom:10px">${s.local_llm_url ? `<button class="btn quiet grow" id="lpz">${s.local_paused ? "Encender portátil" : "Apagar portátil"}</button>` : ""}<button class="btn quiet grow" id="gpz">${s.gemini_off ? "Encender Gemini" : "Apagar Gemini"}</button></div>
       <p class="small muted">Con Ollama en tu portátil, la Raspberry le manda por Tailscale lo que elijas aquí. Si el PC está apagado o falla, se usa Gemini como siempre. Prepáralo con <b>pc\\ia_local.ps1</b>.</p>
       <label class="field"><span>Dirección del PC (IP de Tailscale)</span><input type="text" data-k="local_llm_url" value="${esc(s.local_llm_url || "")}" placeholder="http://100.x.y.z:11434"></label>
       <div class="row"><label class="field grow"><span>Modelo</span><input type="text" data-k="local_llm_model" value="${esc(s.local_llm_model || "qwen2.5:14b")}"></label>
@@ -1382,7 +1419,9 @@ route(/^\/ajustes$/, async () => {
     try { await api("/settings", { body }); toast("Cambios guardados"); render(); } catch (e) { toast(e.message); }
   };
   const lpz = $app.querySelector("#lpz");
-  lpz && (lpz.onclick = async () => { lpz.disabled = true; try { const n = await api("/ia/pausa", { body: { paused: !s.local_paused } }); s.local_paused = n.paused; lpz.textContent = n.paused ? "Encender IA del portátil" : "Apagar IA del portátil"; toast(n.paused ? "IA del portátil apagada" : "IA del portátil encendida"); } catch (e) { toast(e.message); } lpz.disabled = false; });
+  lpz && (lpz.onclick = async () => { lpz.disabled = true; try { const n = await api("/ia/pausa", { body: { paused: !s.local_paused } }); s.local_paused = n.paused; lpz.textContent = n.paused ? "Encender portátil" : "Apagar portátil"; toast(n.paused ? "IA del portátil apagada" : "IA del portátil encendida"); IA_ACT.t = 0; } catch (e) { toast(e.message); } lpz.disabled = false; });
+  const gpz = $app.querySelector("#gpz");
+  gpz.onclick = async () => { gpz.disabled = true; try { await api("/ia/gemini", { body: { on: s.gemini_off } }); s.gemini_off = !s.gemini_off; gpz.textContent = s.gemini_off ? "Encender Gemini" : "Apagar Gemini"; toast(s.gemini_off ? "Gemini apagada" : "Gemini encendida"); IA_ACT.t = 0; } catch (e) { toast(e.message); } gpz.disabled = false; };
   const lu = $app.querySelector("#luses");
   lu.onchange = () => { $app.querySelector("#lusesv").value = [...lu.querySelectorAll("input:checked")].map((i) => i.value).join(","); };
   $app.querySelector("#tloc").onclick = async () => {

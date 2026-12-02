@@ -407,3 +407,16 @@ label.chip:has(input:checked) { border-color: var(--ink); font-weight: 700; }
 .esc-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .esc-row:last-child { border-bottom: 0; }
 .esc-row.off { opacity: .45; }
+
+/* ---- dos motores de IA */
+.engines { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.engine { border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; }
+.engine p { margin: 6px 0 0; }
+@media (max-width: 360px) { .engines { grid-template-columns: 1fr; } }
+.ia-engine { margin-top: 2px; }
+.eng { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--ink-3); }
+.eng.on { background: var(--ok); } .eng.warn { background: var(--mark); } .eng.off { background: var(--ko); }
+.engines { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.engine { display: flex; flex-direction: column; min-width: 0; }
+.engine .tiny { flex: 1; overflow-wrap: anywhere; }
+.engine .btn { margin-top: 10px; width: 100%; }

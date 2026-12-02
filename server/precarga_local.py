@@ -209,6 +209,7 @@ def status():
     ]
     goal = int(cfg.get("daily_new_questions", 20))
     return {
+        "active": active(),
         "pc": loc, "paused": paused(), "enabled": bool(cfg.get("local_precarga", True)),
         "uses": cfg.get("local_llm_uses") or [], "job": _st["job"], "job_secs": round(time.time() - _st["since"]) if _st["job"] else 0,
         "errors": _st["errors"], "last_error": _st["last_error"],
@@ -228,3 +229,27 @@ def _has_created():
     if "c" not in _HAS:
         _HAS["c"] = "created_at" in {r[1] for r in db.conn().execute("PRAGMA table_info(questions)")}
     return _HAS["c"]
+
+
+def active():
+    """Qué IA se usa ahora para las explicaciones (lo que se ve en pequeño en los tests)."""
+    import gemini
+    cfg = db.load_config()
+    loc_conf = bool(local_ai._url(cfg))
+    loc_on = loc_conf and not paused()
+    loc_ok = loc_on and local_ai.available(cfg)
+    gem_key = bool(cfg.get("gemini_api_key"))
+    gem_on = gem_key and not gemini.gemini_off()
+    uses = cfg.get("local_llm_uses") or []
+    if loc_ok and "explicaciones" in uses:
+        engine = "local"
+    elif gem_on:
+        engine = "gemini"
+    elif loc_ok:
+        engine = "local-parcial"
+    else:
+        engine = "none"
+    return {"engine": engine, "model": cfg.get("local_llm_model"),
+            "local": {"configured": loc_conf, "on": loc_on, "ok": loc_ok, "why": local_ai._state.get("why", "")},
+            "gemini": {"key": gem_key, "on": gem_on, "today": sum(v for k, v in gemini.usage_today().items() if not k.startswith("_")),
+                       "blocked": list(gemini.blocked_models().keys())}}

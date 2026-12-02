@@ -310,6 +310,15 @@ def ia_pausa(req, body):
     return precarga_local.set_paused(bool(body.get("paused")))
 
 
+def ia_activa(req, body):
+    return precarga_local.active()
+
+
+def ia_gemini(req, body):
+    gemini.set_gemini(bool(body.get("on")))
+    return precarga_local.status()
+
+
 def fichas_generate(req, body):
     if not db.load_config().get("gemini_api_key"):
         raise ValueError("Configura primero la API key de Gemini")
@@ -433,6 +442,7 @@ def settings_get(req, body):
     out["gemini_api_key_hint"] = ("…" + key[-4:]) if key else ""
     out["temario_dir"] = db.TEMARIO_DIR
     out["local_paused"] = local_ai.paused()
+    out["gemini_off"] = gemini.gemini_off()
     out["gen_level"] = logic.gen_level()
     out["gen_level_auto"] = db.kv_get("gen_level_auto", "1") == "1"
     return out
@@ -574,6 +584,8 @@ routes = [
     R("/api/fichas", fichas_list),
     R("/api/ia/estado", ia_estado),
     R("/api/ia/pausa", ia_pausa, ["POST"]),
+    R("/api/ia/activa", ia_activa),
+    R("/api/ia/gemini", ia_gemini, ["POST"]),
     R("/api/escalas", escalas_get),
     R("/api/escalas", escalas_set, ["POST"]),
     R("/api/local", local_status),
