@@ -402,8 +402,7 @@ route(/^\/test$/, async () => {
     const blKeys = bl ? Object.keys(bl) : [];
     const temasTxt = cfg.temas.length ? `${cfg.temas.length} tema${cfg.temas.length > 1 ? "s" : ""} elegido${cfg.temas.length > 1 ? "s" : ""}` : "Todos los temas";
     $app.innerHTML = topbar("Nuevo test", { right: `<a class="iconbtn" href="#/historial" aria-label="Historial">${ICON.hist}</a>` }) + `<main>
-      <section class="row wrap"><a class="btn grow" href="#/simulacro">Simulacro GSI</a><a class="btn grow" href="#/supuesto">Supuesto práctico</a></section>
-      <section class="row wrap"><a class="btn ghost grow" href="#/leyes">Leyes por artículos</a><a class="btn ghost grow" href="#/test/5min">5 minutos</a></section>
+      <section class="grid2"><a class="btn" href="#/simulacro">Simulacro GSI</a><a class="btn" href="#/supuesto">Supuesto práctico</a><a class="btn ghost" href="#/leyes">Leyes por artículos</a><a class="btn ghost" href="#/test/5min">5 minutos</a></section>
       <section class="sheet stack">
         <div><h3>Temario</h3><div class="chips" data-k="temario">
           ${[["", "Aleatorio"], ["A1", "A1 · CSSTIC"], ["A2", "A2 · GSI"]].map(([v, t]) => `<button class="chip" data-v="${v}" aria-pressed="${cfg.temario === v}">${t}</button>`).join("")}</div></div>
@@ -418,8 +417,8 @@ route(/^\/test$/, async () => {
           <label class="check"><input type="checkbox" data-c="no_vistas" ${cfg.no_vistas ? "checked" : ""}> Solo las que nunca he hecho</label>
           <label class="check"><input type="checkbox" data-c="priorizar_no_vistas" ${cfg.priorizar_no_vistas ? "checked" : ""}> Priorizar las que menos he visto</label>
         </div>
-        <div class="row"><label class="field grow"><span>Preguntas</span><input type="number" id="n" min="1" max="200" value="${cfg.n}"></label>
-          <div class="field grow"><span class="small muted" style="display:block;margin-bottom:4px">Corrección</span><div class="seg" id="mode">
+        <div class="nrow"><label class="field"><span>Preguntas</span><input type="number" id="n" min="1" max="200" value="${cfg.n}"></label>
+          <div class="field"><span>Corrección</span><div class="seg" id="mode">
             <button data-v="practica" aria-pressed="${cfg.mode === "practica"}">Al momento</button><button data-v="examen" aria-pressed="${cfg.mode === "examen"}">Al final</button></div></div></div>
         <p class="small muted" id="count">Contando preguntas…</p>
         <button class="btn block" id="go">Empezar test</button>

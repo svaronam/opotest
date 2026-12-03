@@ -508,3 +508,11 @@ h2.sub { font-size: .95rem; color: var(--ink-2); font-weight: 600; margin: 4px 2
   background: var(--sheet); border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 6px; box-shadow: 0 6px 20px rgba(0,0,0,.35); z-index: 20; }
 .pdfbar .btn { min-height: 34px; width: 38px; padding: 0; font-size: 1.2rem; }
 .pdfbar #pn { min-width: 64px; text-align: center; font-weight: 600; }
+/* Nuevo test: número de preguntas y modo de corrección en dos columnas iguales, misma altura */
+.nrow { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: start; }
+.nrow .field { margin: 0; min-width: 0; }
+.nrow .field > span { display: block; margin-bottom: 6px; font-size: .9rem; color: var(--ink-2); }
+.nrow input[type="number"] { height: 48px; box-sizing: border-box; width: 100%; margin: 0; }
+.nrow .seg { height: 48px; box-sizing: border-box; }
+.seg button { white-space: nowrap; font-size: .9rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 380px) { .nrow { grid-template-columns: 80px 1fr; } .nrow .seg button { padding: 9px 2px; font-size: .82rem; } }
