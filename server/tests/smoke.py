@@ -22,6 +22,21 @@ for i in range(60):
                "uno", "dos", "tres", "cuatro", "abcd"[i % 4], "A2" if i % 2 else "A1", 1 if i % 3 == 0 else 0, f"h{i}"))
 c.commit()
 
+# las preguntas de leyes no deben crecer cada vez que arranca el servidor (pasó con «de la Constitución Española»)
+import leyes  # noqa: E402
+
+ce = next(l[0] for l in leyes.LAWS if l[1] == "CE")
+c.execute("INSERT INTO questions(origin,text,a,b,c,d,correct,escala,law_id,law_art,hash) VALUES('ia',?,?,?,?,?,?,?,?,?,?)",
+          ("Según el artículo 4.1, la bandera de España está formada por…", "uno", "dos", "tres", "cuatro", "a", "A2", ce, "Artículo 4", "ley1"))
+c.commit()
+for _ in range(3):
+    db.init()
+txt = db.scalar("SELECT text FROM questions WHERE hash='ley1'")
+if txt.count("Constitución") != 1:
+    print("MAL: el nombre de la ley se repite:", txt[:200])
+    sys.exit(1)
+print("ok  nombre de la ley sin repetir:", txt[:70])
+
 from starlette.testclient import TestClient  # noqa: E402
 
 import app  # noqa: E402

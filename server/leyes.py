@@ -62,18 +62,33 @@ _ART_RX = re.compile(r"^\s*((?:Según|De acuerdo con|Conforme a|Con arreglo a|En
                      r"art(?:ículo|\.)s?\s+[\w.ºª]+(?:\.\d+)?(?:,?\s*(?:apartado|párrafo|letra)\s+[\w.)]+)?)", re.I)
 
 
+def _named(t, short):
+    """¿El enunciado ya dice de qué norma es? (con la sigla como palabra entera, el número o el nombre largo)."""
+    low = t.lower()
+    if cite(short).lower() in low:
+        return True
+    if short == "CE":
+        return "constitución" in low
+    core = short.split()[-1] if any(ch.isdigit() for ch in short) else short
+    return re.search(r"(?<![\w/])" + re.escape(core.lower()) + r"(?![\w/])", low) is not None
+
+
 def name_law(text, short):
     """Si el enunciado no dice de qué norma es, se la añade: «Según el artículo 5 del RD 1112/2018, …»."""
     t = (text or "").strip()
-    if not short:
-        return t
-    core = short.split()[-1] if any(ch.isdigit() for ch in short) else short
-    if core.lower() in t.lower():
+    if not short or _named(t, short):
         return t
     m = _ART_RX.match(t)
     if m:
         return t[:m.end()] + " " + cite(short) + t[m.end():]
     return f"{short}. {t}"
+
+
+def unrepeat(text, short):
+    """Arregla los enunciados donde la cita se repitió («… de la Constitución Española de la Constitución Española …»)."""
+    c = re.escape(cite(short))
+    return re.sub(r"(\s+" + c + r")(?:\s+" + c + r")+", r"\1", text or "")
+
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS laws (
@@ -100,11 +115,11 @@ def init():
                      ON CONFLICT(id) DO UPDATE SET short=excluded.short, title=excluded.title, temarios=excluded.temarios""",
                   (lid, short, title, ",".join(tems)))
     c.commit()
-    # preguntas antiguas que no decían de qué ley eran
+    # preguntas antiguas que no decían de qué ley eran (y arreglo de las que se repitieron)
     fixed = 0
     for r in c.execute("SELECT id, text, law_id FROM questions WHERE law_id IS NOT NULL").fetchall():
         law = BY_ID.get(r[2])
-        nt = name_law(r[1], law[1]) if law else r[1]
+        nt = name_law(unrepeat(r[1], law[1]), law[1]) if law else r[1]
         if nt != r[1]:
             c.execute("UPDATE questions SET text=? WHERE id=?", (nt, r[0]))
             fixed += 1
