@@ -299,7 +299,7 @@ def law_fetch(req, body):
 def q_esquema(req, body):
     if not db.load_config().get("gemini_api_key"):
         raise ValueError("Configura primero la API key de Gemini")
-    return sources.add_esquema(int(req.path_params["qid"]))
+    return sources.add_esquema(int(req.path_params["qid"]), redo=bool(body.get("rehacer")))
 
 
 def glossary(req, body):

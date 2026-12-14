@@ -928,10 +928,17 @@ async function loadSource(it, which, el, refresh = false) {
         ${r.referencia ? `<p class="small muted">Referencia: ${esc(r.referencia)}</p>` : ""}
         ${r.truco ? `<p class="small"><b>Truco:</b> ${esc(r.truco)}</p>` : ""}
         ${esquemaHtml(r.esquema)}
+        ${r.esquema && r.esquema.tipo && r.esquema.tipo !== "ninguno" ? `<p class="tiny" style="margin:-4px 0 8px"><a href="javascript:void 0" id="redoesq">¿El esquema está mal? Rehacerlo con Gemini</a></p>` : ""}
         ${!r.esquema ? `<p class="small"><button class="btn quiet small" id="addesq">${ICON.ai} Añadir esquema</button></p>` : ""}
         <p class="tiny">La IA puede equivocarse; contrástalo con el temario. ${r.cached ? `<a href="javascript:void 0" id="rf">Volver a preguntar</a>` : ""}</p></div>`;
       const rf = el.querySelector("#rf"); rf && (rf.onclick = () => loadSource(it, which, el, true));
       drawDiagrams(el);
+      const re = el.querySelector("#redoesq");
+      re && (re.onclick = async () => {
+        re.outerHTML = `<span id="redoesq"><span class="spinner"></span> Rehaciendo el esquema con Gemini…</span>`;
+        try { await api(`/questions/${it.id}/esquema`, { body: { rehacer: true }, timeout: 90000 }); loadSource(it, which, el); }
+        catch (e) { toast(e.message, 4000); loadSource(it, which, el); }
+      });
       const ae = el.querySelector("#addesq");
       ae && (ae.onclick = async () => {
         ae.disabled = true; ae.innerHTML = `<span class="spinner"></span> Dibujando…`;

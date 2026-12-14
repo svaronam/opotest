@@ -546,10 +546,13 @@ ESQUEMA_RULES = """En "esquema" añade un apoyo visual que ayude a entender Y me
 - "tabla": para comparar opciones (p. ej. RAID 5 vs RAID 6, alzada vs reposición): "columnas" y "filas", cada fila es un
   texto con las celdas separadas por " | " (p. ej. "Plazo | 1 mes | 1 mes").
 - "ninguno" solo si un esquema de verdad no aporta nada (por ejemplo, una definición de una línea).
+- Escalas, niveles y jerarquías (EAL1-EAL7, niveles CMMI, categorías ENS, capas OSI…): respeta SIEMPRE el orden real,
+  sin saltos ni elementos fuera de sitio, todas las flechas en el mismo sentido y con el mismo significado. Repasa el orden
+  antes de responder; si no estás seguro de la escala completa, mejor una "tabla".
 Escribe en español correcto CON tildes y eñes."""
 
 
-def esquema_for_question(qrow, background=False, local_only=False):
+def esquema_for_question(qrow, background=False, local_only=False, strong=False, bad=None):
     """Solo el esquema (para explicaciones ya guardadas antes de que existiera)."""
     corr = effective_correct(qrow)
     opts = "\n".join(f"{k}) {qrow.get(k)}" for k in "abcd" if qrow.get(k))
@@ -560,14 +563,16 @@ Pregunta: {qrow['text']}
 {opts}
 
 {ESQUEMA_RULES}"""
+    if bad:
+        prompt += "\n\nEl esquema anterior estaba MAL (orden o relaciones incorrectas). No lo repitas:\n" + json.dumps(bad, ensure_ascii=False)[:1500]
     schema = {"type": "OBJECT", "properties": {"esquema": IA_SCHEMA["properties"]["esquema"]}, "required": ["esquema"]}
-    res = gemini.generate(prompt, schema=schema, temperature=0.3, thinking="low", max_tokens=3000,
-                          budget=120 if background else 60, call_timeout=45, kind="esquema", background=background,
-                          local_only=local_only)
+    res = gemini.generate(prompt, schema=schema, temperature=0.2 if strong else 0.3, thinking="medium" if strong else "low",
+                          max_tokens=4000, budget=120 if background else 60, call_timeout=60 if strong else 45, kind="esquema",
+                          background=background, local_only=local_only, no_local=strong)
     return res.get("esquema") or {"tipo": "ninguno"}
 
 
-def add_esquema(qid):
+def add_esquema(qid, redo=False):
     qrow = db.q1("SELECT * FROM questions WHERE id=?", (qid,))
     if not qrow:
         raise KeyError("pregunta no encontrada")
@@ -575,7 +580,9 @@ def add_esquema(qid):
     out = json.loads(c) if c else None
     if not out:
         return get_source(qid, "ia")
-    out["esquema"] = esquema_for_question(qrow)
+    if redo and (gemini.unavailable() or gemini.gemini_off()):
+        raise ValueError("Para rehacerlo hace falta Gemini (el portátil es el que suele fallar con estos esquemas) y ahora no está disponible.")
+    out["esquema"] = esquema_for_question(qrow, strong=redo, bad=out.get("esquema") if redo else None)
     db.run("INSERT OR REPLACE INTO sources_cache(question_id,source,content) VALUES(?,?,?)",
            (qid, "ia", json.dumps(out, ensure_ascii=False)))
     out["cached"] = True
