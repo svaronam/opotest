@@ -202,6 +202,11 @@ def ready_map(qids):
     return out
 
 
+def ck_code(qid, letter):
+    """La letra correcta ligeramente camuflada (no es seguridad: solo para no leerla de un vistazo)."""
+    return ("abcd".index(letter) + qid * 7 + 3) % 4 if letter in "abcd" else None
+
+
 def get_test(tid):
     t = db.q1("SELECT * FROM tests WHERE id=?", (tid,))
     if not t:
@@ -226,6 +231,8 @@ def get_test(tid):
         d["is_correct"] = it["is_correct"] if reveal else None
         d["titles"] = doc_titles(it)
         d["ready"] = ready.get(it["id"])
+        if t["mode"] == "practica" and not reveal:
+            d["ck"] = ck_code(it["id"], eff(it))         # para que el móvil corrija al instante (ver app.js)
         out.append(d)
     t["items"] = out
     return t

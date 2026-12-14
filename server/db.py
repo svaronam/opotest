@@ -181,6 +181,7 @@ def conn():
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
         c.execute("PRAGMA busy_timeout=30000")
+        c.execute("PRAGMA synchronous=NORMAL")     # con WAL es seguro y evita esperar a la tarjeta SD en cada escritura
         _local.c = c
     return c
 

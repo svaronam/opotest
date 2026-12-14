@@ -570,7 +570,7 @@ route(/^\/t\/(\d+)$/, async (id) => {
         else if (k === it.chosen) c = "sel";
         return `<div class="opt ${c}" data-k="${k}" role="radio" tabindex="0" aria-checked="${k === it.chosen}" ${shown ? 'aria-disabled="true"' : ""}><span class="bub">${k}</span><span class="txt">${glText(it[k], (it.gl || {})[k])}</span></div>`;
       }).join("")}</div>
-      <div id="after">${shown ? afterAnswer(it) : t.mode === "practica" ? "" : `<p class="tiny" style="margin-top:12px">Modo examen: verás las soluciones al corregir. Acierto +1, fallo −1/3, en blanco 0.${it.chosen ? " Toca otra vez tu respuesta para dejarla en blanco." : ""}</p>`}</div>
+      <div id="after">${shown ? (it.pending ? `<div class="verdict ${it.is_correct ? "ok" : "ko"}">${it.is_correct ? "Correcta" : `Incorrecta. Es la ${it.correct.toUpperCase()}`}</div><p class="tiny"><span class="spinner"></span></p>` : afterAnswer(it)) : t.mode === "practica" ? "" : `<p class="tiny" style="margin-top:12px">Modo examen: verás las soluciones al corregir. Acierto +1, fallo −1/3, en blanco 0.${it.chosen ? " Toca otra vez tu respuesta para dejarla en blanco." : ""}</p>`}</div>
     </main>
     <aside class="qside"><p class="tiny">${inf ? `${answered()} respondidas` : `${answered()} de ${t.n} respondidas`}</p><div class="qgrid">${qnav()}</div>
       <p class="tiny qleg"><i class="qn ok"></i>bien <i class="qn ko"></i>mal <i class="qn unseen"></i>sin ver</p></aside>
@@ -594,18 +594,29 @@ route(/^\/t\/(\d+)$/, async (id) => {
     }));
     const qs = $app.querySelector("#qstrip .cur");
     if (qs) { const st = qs.parentElement; st.style.scrollBehavior = "auto"; st.scrollLeft = qs.offsetLeft - st.clientWidth / 2 + qs.clientWidth / 2; }
-    if (shown) wireAfter(it);
+    if (shown && !it.pending) wireAfter(it);
     clock();
   };
   async function choose(k) {
     const it = t.items[pos];
     if (t.mode === "examen" && it.chosen === k) k = null;           // segunda pulsación: en blanco
+    const myPos = pos;
+    // corrección al instante: el resultado se pinta ya y la explicación llega cuando responde el servidor
+    if (t.mode === "practica" && it.ck != null && it.chosen == null && k) {
+      const right = "abcd"[(((it.ck - it.id * 7 - 3) % 4) + 4 * 100) % 4];
+      Object.assign(it, { chosen: k, correct: right, is_correct: k === right ? 1 : 0, pending: true });
+      draw();
+    }
     try {
-      const r = await api(`/tests/${id}/answer`, { body: { pos, chosen: k, ms: Date.now() - t0 } });
-      if (t.mode === "practica") Object.assign(it, r); else it.chosen = k;
+      const r = await api(`/tests/${id}/answer`, { body: { pos: myPos, chosen: k, ms: Date.now() - t0 } });
+      if (t.mode === "practica") { Object.assign(it, r); delete it.pending; } else it.chosen = k;
+      if (pos !== myPos) return;                                      // ya pasó a otra pregunta: no repintar
       draw();
       if (t.mode === "examen" && k && pos < t.n - 1) setTimeout(() => { pos++; t0 = Date.now(); draw(); }, 180);
-    } catch (e) { toast(e.message); }
+    } catch (e) {
+      if (it.pending) { Object.assign(it, { chosen: null, is_correct: null, pending: false }); if (pos === myPos) draw(); }
+      toast(e.message);
+    }
   }
   async function finish(force) {
     const left = t.n - answered();
