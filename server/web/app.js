@@ -523,6 +523,14 @@ route(/^\/t\/(\d+)$/, async (id) => {
 
   const answered = () => t.items.filter((x) => x.chosen != null).length;
   const inf = t.kind === "infinito";
+  let seenQ; try { seenQ = new Set(JSON.parse(sessionStorage.getItem(key + "s") || "[]")); } catch (e) { seenQ = new Set(); }
+  t.items.forEach((x, i) => { if (x.chosen != null) seenQ.add(i); });
+  // cuadraditos para ir a cualquier pregunta: verde bien, rojo mal, apagadas las que no has visto, marcada la actual
+  const qnav = () => t.items.map((x, i) => {
+    let c = x.chosen == null ? (seenQ.has(i) ? "vis" : "unseen") : "ans";
+    if (t.mode === "practica" && x.is_correct != null) c = x.is_correct ? "ok" : "ko";
+    return `<button class="qn ${c} ${i === pos ? "cur" : ""}" data-qi="${i}" aria-label="Pregunta ${i + 1}">${i + 1}</button>`;
+  }).join("");
   let loadingMore = false;
   const moreIfNeeded = async () => {
     if (!inf || loadingMore || pos < t.items.length - 3) return;
@@ -538,6 +546,7 @@ route(/^\/t\/(\d+)$/, async (id) => {
   const draw = () => {
     moreIfNeeded();
     sessionStorage.setItem(key, pos);
+    seenQ.add(pos); try { sessionStorage.setItem(key + "s", JSON.stringify([...seenQ])); } catch (e) { }
     const it = t.items[pos];
     const shown = t.mode === "practica" && it.chosen != null;
     const tags = [
@@ -553,6 +562,7 @@ route(/^\/t\/(\d+)$/, async (id) => {
       ${inf ? `<p class="tiny infline">${answered()} respondidas${answered() ? ` · ${Math.round((100 * okN) / answered())}% de acierto` : ""} · sin final, termina cuando quieras</p>` : `<div class="progress" aria-hidden="true"><i style="width:${(100 * answered()) / t.n}%"></i></div>`}
       ${sesStrip(t.session && Object.assign(t.session, { steps: t.session.steps.map((x) => (x.test_id === t.id ? Object.assign(x, { done_n: answered() }) : x)) }))}
       <div class="qmeta">${tags}</div>
+      <div class="qstrip" id="qstrip">${qnav()}</div>
       <div class="qtext">${glText(it.text, (it.gl || {}).text)}</div>
       <div class="opts" role="radiogroup">${L.filter((k) => it[k]).map((k) => {
         let c = "";
@@ -562,6 +572,8 @@ route(/^\/t\/(\d+)$/, async (id) => {
       }).join("")}</div>
       <div id="after">${shown ? afterAnswer(it) : t.mode === "practica" ? "" : `<p class="tiny" style="margin-top:12px">Modo examen: verás las soluciones al corregir. Acierto +1, fallo −1/3, en blanco 0.${it.chosen ? " Toca otra vez tu respuesta para dejarla en blanco." : ""}</p>`}</div>
     </main>
+    <aside class="qside"><p class="tiny">${inf ? `${answered()} respondidas` : `${answered()} de ${t.n} respondidas`}</p><div class="qgrid">${qnav()}</div>
+      <p class="tiny qleg"><i class="qn ok"></i>bien <i class="qn ko"></i>mal <i class="qn unseen"></i>sin ver</p></aside>
     <div class="testbar"><div class="in">
       <button class="btn quiet" id="prev" ${pos === 0 ? "disabled" : ""} aria-label="Anterior">‹</button>
       ${inf ? `<button class="btn grow" id="next" ${pos >= t.items.length - 1 ? "disabled" : ""}>${it.chosen == null ? "Saltar" : "Siguiente"}</button><button class="btn quiet" id="fin">Terminar</button>`
@@ -576,6 +588,12 @@ route(/^\/t\/(\d+)$/, async (id) => {
     const nx = $app.querySelector("#next"); nx && (nx.onclick = () => { pos++; t0 = Date.now(); draw(); });
     const fn = $app.querySelector("#fin"); fn && (fn.onclick = finish);
     $app.querySelector("#nav").onclick = navigator;
+    $app.querySelectorAll(".qstrip, .qgrid").forEach((g) => g.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-qi]"); if (!b || +b.dataset.qi === pos) return;
+      pos = +b.dataset.qi; t0 = Date.now(); draw(); window.scrollTo(0, 0);
+    }));
+    const qs = $app.querySelector("#qstrip .cur");
+    if (qs) { const st = qs.parentElement; st.style.scrollBehavior = "auto"; st.scrollLeft = qs.offsetLeft - st.clientWidth / 2 + qs.clientWidth / 2; }
     if (shown) wireAfter(it);
     clock();
   };
