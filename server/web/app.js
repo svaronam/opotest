@@ -482,23 +482,56 @@ function watchJob(id, el, btn) {
 }
 
 function pickTemas(cat, cfg, done) {
+  const bl = cfg.temario === "A1" ? cat.bloques_a1 : cat.bloques_a2;
   const list = cat.docs[cfg.temario].filter((d) => d.kind === "tema" && (!cfg.bloques.length || cfg.bloques.includes(d.bloque)));
   const sel = new Set(cfg.temas);
-  modal(`<div class="row"><h2 class="grow" style="margin:0">Elige temas</h2><button class="btn small" id="ok">Listo</button></div>
-    <input type="search" id="f" placeholder="Filtrar por título" style="margin:12px 0">
-    <div id="l"></div>`, (box, close) => {
-    const l = box.querySelector("#l");
-    const paint = (f = "") => {
-      const fl = f.toLowerCase();
-      l.innerHTML = list.filter((d) => !fl || d.title.toLowerCase().includes(fl) || String(d.num) === fl).map((d) =>
-        `<label class="check" style="align-items:flex-start;border-bottom:1px solid var(--line);padding:10px 0"><input type="checkbox" value="${d.id}" ${sel.has(d.id) ? "checked" : ""}>
-        <span><b>${cfg.temario === "A2" ? d.bloque + "." : ""}${d.num}</b> ${esc(d.title)} <span class="tiny">${d.questions} preg.</span></span></label>`).join("");
+  const norm = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const code = (d) => (cfg.temario === "A2" ? d.bloque + "." : "") + d.num;
+  const groups = Object.keys(bl).map((k) => [k, list.filter((d) => d.bloque === k)]).filter(([, l]) => l.length);
+  const m = modal(`<div class="pk-top">
+      <div class="row"><h2 class="grow" id="pkt">Elige temas</h2><button class="iconbtn" id="x" aria-label="Cerrar sin guardar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <input type="search" id="f" placeholder="Buscar por título o número" aria-label="Buscar tema">
+    </div>
+    <div class="pk-list" id="l" tabindex="-1"></div>
+    <div class="pk-foot"><button class="btn ghost" id="none">Quitar todos</button><button class="btn grow" id="ok"></button></div>`, (box, close) => {
+    box.classList.add("picker");
+    box.setAttribute("aria-labelledby", "pkt");
+    const l = box.querySelector("#l"), f = box.querySelector("#f"), ok = box.querySelector("#ok"), none = box.querySelector("#none");
+    const match = (d) => { const q = norm(f.value.trim()); return !q || norm(d.title).includes(q) || String(d.num) === q || norm(code(d)) === q; };
+    const sync = () => {
+      ok.textContent = sel.size ? `Usar ${sel.size} tema${sel.size > 1 ? "s" : ""}` : "Usar todos los temas";
+      none.disabled = !sel.size;
+      l.querySelectorAll("[data-all]").forEach((b) => {
+        const g = groups.find(([k]) => k === b.dataset.all)[1].filter(match);
+        b.textContent = g.every((d) => sel.has(d.id)) ? "Quitar" : "Marcar todos";
+      });
+    };
+    const paint = () => {
+      l.innerHTML = groups.map(([k, g]) => {
+        const v = g.filter(match);
+        return !v.length ? "" : `<section class="pk-group"><div class="pk-h"><span class="grow"><b>${cfg.temario === "A2" ? "Bloque " + esc(k) : esc(k)}</b> · ${esc(bl[k].startsWith(k + ". ") ? bl[k].slice(k.length + 2) : bl[k])}</span><button class="btn quiet small" data-all="${esc(k)}"></button></div>
+          ${v.map((d) => `<label class="pk-item"><input type="checkbox" value="${d.id}" ${sel.has(d.id) ? "checked" : ""}>
+            <b class="pk-n">${esc(code(d))}</b><span class="grow pk-t">${esc(d.title)}</span><span class="tiny pk-q">${d.questions} preg.</span></label>`).join("")}</section>`;
+      }).join("") || `<div class="empty">Ningún tema coincide con la búsqueda.</div>`;
+      sync();
     };
     paint();
-    box.querySelector("#f").addEventListener("input", (e) => paint(e.target.value));
-    l.addEventListener("change", (e) => { e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value); });
-    box.querySelector("#ok").addEventListener("click", () => { cfg.temas = [...sel]; close(); done(); });
+    f.addEventListener("input", () => { paint(); l.scrollTop = 0; });
+    l.addEventListener("change", (e) => { e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value); sync(); });
+    l.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-all]"); if (!b) return;
+      const g = groups.find(([k]) => k === b.dataset.all)[1].filter(match), quitar = g.every((d) => sel.has(d.id));
+      g.forEach((d) => quitar ? sel.delete(d.id) : sel.add(d.id));
+      l.querySelectorAll("input").forEach((c) => { c.checked = sel.has(c.value); });
+      sync();
+    });
+    none.addEventListener("click", () => { sel.clear(); l.querySelectorAll("input").forEach((c) => { c.checked = false; }); sync(); });
+    box.querySelector("#x").addEventListener("click", close);
+    ok.addEventListener("click", () => { cfg.temas = [...sel]; close(); done(); });
+    // en el móvil no se abre el teclado solo; en el PC el foco va a la lista para mover con las flechas
+    l.focus({ preventScroll: true });
   });
+  m.addEventListener("keydown", (e) => { if (e.key === "Escape") m.remove(); });
 }
 
 /* ------------------------------------------------------------------ hacer test */
